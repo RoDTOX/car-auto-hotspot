@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tesla Auto Hotspot</string>
+    <string name="accessibility_service_label">Tesla Auto Hotspot</string>
+    <string name="accessibility_service_description">Toggles Personal Hotspot automatically when your phone connects to or disconnects from your Tesla via Bluetooth.</string>
+</resources>

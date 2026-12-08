@@ -1,0 +1,2 @@
+-keep class com.tesla.autohotspot.hotspot.ShizukuHotspotUserService { *; }
+-keep interface com.tesla.autohotspot.IShizukuHotspotService { *; }
