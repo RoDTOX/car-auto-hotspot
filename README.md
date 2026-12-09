@@ -1,6 +1,6 @@
-# Tesla Auto Hotspot (Android)
+# Car Auto Hotspot (Android)
 
-Aplicatie Android nativa (Kotlin) care porneste automat Mobile Hotspot-ul cand telefonul se conecteaza prin Bluetooth la masina Tesla si il opreste automat la deconectare.
+Aplicatie Android nativa (Kotlin) care porneste automat Mobile Hotspot-ul cand telefonul se conecteaza prin Bluetooth la masina Car si il opreste automat la deconectare.
 
 Optimizata pentru **Oppo Find X8 Pro (ColorOS 16 / Android 16)**, cu arhitectura **Hybrid**:
 
@@ -9,7 +9,7 @@ Optimizata pentru **Oppo Find X8 Pro (ColorOS 16 / Android 16)**, cu arhitectura
 
 ## Functionalitati
 
-- Selectare device Bluetooth target din lista de dispozitive paired (evidentiaza automat device-urile care contin `Tesla`).
+- Selectare device Bluetooth target din lista de dispozitive paired (evidentiaza automat device-urile care contin `Car`).
 - Monitorizare in background prin Foreground Service (`connectedDevice`) + repornire automata la boot.
 - Auto-off la deconectare cu intarziere configurabila (debounce 5s / 15s / 30s / 60s) pentru a evita opririle false.
 - Detectie stare curenta Hotspot (evita toggle-ul invers daca Hotspot-ul este deja pornit/oprit).
@@ -20,7 +20,7 @@ Optimizata pentru **Oppo Find X8 Pro (ColorOS 16 / Android 16)**, cu arhitectura
 
 ### Varianta 1: Android Studio
 
-1. Deschide folderul `D:\_git\tesla-auto-hotspot` in Android Studio.
+1. Deschide folderul `D:\_git\car-auto-hotspot` in Android Studio.
 2. Lasa Gradle Sync sa descarce dependentele si Android SDK Platform 35.
 3. Conecteaza telefonul prin USB (cu USB Debugging activat) si apasa **Run**.
 
@@ -37,8 +37,8 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 ## Configurare pe Oppo Find X8 Pro (ColorOS 16)
 
 1. **Accessibility Service**:
-   - Daca ai instalat APK-ul manual (nu prin `adb install`), mergi la *Settings -> Apps -> App management -> Tesla Auto Hotspot -> 3 puncte dreapta sus -> Allow restricted settings*.
-   - Activeaza serviciul din *Settings -> Accessibility & convenience -> Accessibility -> Downloaded apps -> Tesla Auto Hotspot*.
+   - Daca ai instalat APK-ul manual (nu prin `adb install`), mergi la *Settings -> Apps -> App management -> Car Auto Hotspot -> 3 puncte dreapta sus -> Allow restricted settings*.
+   - Activeaza serviciul din *Settings -> Accessibility & convenience -> Accessibility -> Downloaded apps -> Car Auto Hotspot*.
 2. **Quick Settings Tile**:
    - Asigura-te ca tile-ul **Personal hotspot** (sau **Hotspot personal**) este pe prima pagina din Quick Settings (control center).
 3. **Mentinere in background (ColorOS)**:

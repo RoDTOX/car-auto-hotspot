@@ -51,7 +51,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Automatic Wi-Fi hotspot for your Tesla"
+                    android:text="Automatic Wi-Fi hotspot for your car"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -115,7 +115,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Watching for your Tesla"
+                        android:text="Watching for your car"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
@@ -163,7 +163,7 @@
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
                                 android:layout_gravity="center"
-                                android:contentDescription="Tesla"
+                                android:contentDescription="Car"
                                 android:src="@drawable/ic_car" />
                         </FrameLayout>
 
@@ -179,7 +179,7 @@
                                 android:id="@+id/tvHomeCarName"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Tesla"
+                                android:text="My Car"
                                 android:textColor="@color/text_primary"
                                 android:textSize="16sp"
                                 android:textStyle="bold" />
@@ -211,7 +211,7 @@
                         android:id="@+id/switchAutoOff"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Turn off when leaving Tesla"
+                        android:text="Turn off when leaving your car"
                         android:textColor="@color/text_primary"
                         android:textSize="14sp" />
 
@@ -450,7 +450,7 @@
                                 android:id="@+id/tvStatusPermissions"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Required to detect Tesla"
+                                android:text="Required to detect your car"
                                 android:textColor="@color/status_warn"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -508,7 +508,7 @@
                             app:cornerRadius="10dp" />
                     </LinearLayout>
 
-                    <!-- Step 3: Select Tesla -->
+                    <!-- Step 3: Select Car -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -527,7 +527,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="3. Your Tesla Bluetooth"
+                                android:text="3. Your Car Bluetooth"
                                 android:textColor="@color/text_primary"
                                 android:textSize="14sp"
                                 android:textStyle="bold" />

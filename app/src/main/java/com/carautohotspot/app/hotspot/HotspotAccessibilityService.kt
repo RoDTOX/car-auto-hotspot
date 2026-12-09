@@ -1,4 +1,4 @@
-package com.tesla.autohotspot.hotspot
+package com.carautohotspot.app.hotspot
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -13,7 +13,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import com.tesla.autohotspot.data.AppPrefs
+import com.carautohotspot.app.data.AppPrefs
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -336,7 +336,7 @@ class HotspotAccessibilityService : AccessibilityService() {
     }
 
     // -------------------------------------------------------------------------
-    // Normal Runtime Toggle (triggered by Tesla BT connect/disconnect or Manual Test)
+    // Normal Runtime Toggle (triggered by Car BT connect/disconnect or Manual Test)
     // -------------------------------------------------------------------------
 
     fun executeHotspotRequest(
@@ -794,7 +794,7 @@ class HotspotAccessibilityService : AccessibilityService() {
             if (pm.isInteractive) return null
             val wl = pm.newWakeLock(
                 PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                "TeslaAutoHotspot:QsWakeLock"
+                "CarAutoHotspot:QsWakeLock"
             )
             wl.acquire(5_000L)
             wl

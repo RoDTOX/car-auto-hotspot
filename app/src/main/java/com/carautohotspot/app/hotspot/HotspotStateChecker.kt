@@ -1,4 +1,4 @@
-package com.tesla.autohotspot.hotspot
+package com.carautohotspot.app.hotspot
 
 import android.content.Context
 import android.net.wifi.WifiManager

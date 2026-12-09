@@ -1,4 +1,4 @@
-package com.tesla.autohotspot.bluetooth
+package com.carautohotspot.app.bluetooth
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -18,14 +18,14 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.tesla.autohotspot.R
-import com.tesla.autohotspot.data.AppPrefs
-import com.tesla.autohotspot.hotspot.HotspotOrchestrator
-import com.tesla.autohotspot.ui.MainActivity
+import com.carautohotspot.app.R
+import com.carautohotspot.app.data.AppPrefs
+import com.carautohotspot.app.hotspot.HotspotOrchestrator
+import com.carautohotspot.app.ui.MainActivity
 
 /**
  * Foreground Service keeping Bluetooth monitoring alive on ColorOS / Android 16.
- * Listens for target Tesla Bluetooth connect/disconnect events with configurable disconnect debounce.
+ * Listens for target Car Bluetooth connect/disconnect events with configurable disconnect debounce.
  */
 class BluetoothMonitorService : Service() {
 
@@ -211,10 +211,10 @@ class BluetoothMonitorService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Tesla Bluetooth Monitoring",
+            "Car Bluetooth Monitoring",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Keeps Bluetooth monitoring active for automatic Tesla Hotspot control"
+            description = "Keeps Bluetooth monitoring active for automatic Car Hotspot control"
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)
@@ -225,11 +225,11 @@ class BluetoothMonitorService : Service() {
         var isRunning: Boolean = false
             private set
 
-        private const val CHANNEL_ID = "tesla_bt_monitor_channel"
+        private const val CHANNEL_ID = "car_bt_monitor_channel"
         private const val NOTIFICATION_ID = 101
 
-        const val ACTION_BT_EVENT_FORWARD = "com.tesla.autohotspot.BT_EVENT_FORWARD"
-        const val ACTION_REFRESH_NOTIFICATION = "com.tesla.autohotspot.REFRESH_NOTIFICATION"
+        const val ACTION_BT_EVENT_FORWARD = "com.carautohotspot.app.BT_EVENT_FORWARD"
+        const val ACTION_REFRESH_NOTIFICATION = "com.carautohotspot.app.REFRESH_NOTIFICATION"
         const val EXTRA_EVENT_ACTION = "extra_event_action"
         const val EXTRA_DEVICE_ADDRESS = "extra_device_address"
         const val EXTRA_DEVICE_NAME = "extra_device_name"

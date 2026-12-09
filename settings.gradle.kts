@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TeslaAutoHotspot"
+rootProject.name = "CarAutoHotspot"
 include(":app")

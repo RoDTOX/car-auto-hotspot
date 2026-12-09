@@ -1,9 +1,9 @@
-package com.tesla.autohotspot.hotspot
+package com.carautohotspot.app.hotspot
 
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.tesla.autohotspot.data.AppPrefs
+import com.carautohotspot.app.data.AppPrefs
 import java.util.concurrent.Executors
 
 /**

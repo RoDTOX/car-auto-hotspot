@@ -1,4 +1,4 @@
-package com.tesla.autohotspot.ui
+package com.carautohotspot.app.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -22,13 +22,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.tesla.autohotspot.R
-import com.tesla.autohotspot.bluetooth.BluetoothMonitorService
-import com.tesla.autohotspot.data.AppPrefs
-import com.tesla.autohotspot.databinding.ActivityMainBinding
-import com.tesla.autohotspot.hotspot.HotspotAccessibilityService
-import com.tesla.autohotspot.hotspot.HotspotOrchestrator
-import com.tesla.autohotspot.hotspot.ShizukuHotspotController
+import com.carautohotspot.app.R
+import com.carautohotspot.app.bluetooth.BluetoothMonitorService
+import com.carautohotspot.app.data.AppPrefs
+import com.carautohotspot.app.databinding.ActivityMainBinding
+import com.carautohotspot.app.hotspot.HotspotAccessibilityService
+import com.carautohotspot.app.hotspot.HotspotOrchestrator
+import com.carautohotspot.app.hotspot.ShizukuHotspotController
 import rikka.shizuku.Shizuku
 
 class MainActivity : AppCompatActivity() {
@@ -316,7 +316,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshSetupChecklist() {
         val permsOk = hasRequiredRuntimePermissions()
-        binding.tvStatusPermissions.text = if (permsOk) "Ready" else "Required to detect Tesla"
+        binding.tvStatusPermissions.text = if (permsOk) "Ready" else "Required to detect your car"
         binding.tvStatusPermissions.setTextColor(
             ContextCompat.getColor(this, if (permsOk) R.color.status_ok else R.color.status_warn)
         )
@@ -361,7 +361,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshHomeInfo() {
-        binding.tvHomeCarName.text = prefs.targetDeviceName ?: "Tesla"
+        binding.tvHomeCarName.text = prefs.targetDeviceName ?: "My Car"
         updateHomeSummary()
 
         val shizukuStatus = ShizukuHotspotController.getStatus()
@@ -403,29 +403,29 @@ class MainActivity : AppCompatActivity() {
             !hasRequiredRuntimePermissions() -> {
                 showHealthWarning(
                     title = "Permissions needed",
-                    message = "Bluetooth or Notification permission was revoked. Grant it so the app can detect your Tesla.",
+                    message = "Bluetooth or Notification permission was revoked. Grant it so the app can detect your car.",
                     fixLabel = "Grant Permissions"
                 ) { requestRuntimePermissions() }
             }
             !btEnabled -> {
                 showHealthWarning(
                     title = "Bluetooth is turned off",
-                    message = "Turn on Bluetooth so your phone can connect to your Tesla and start Hotspot automatically.",
+                    message = "Turn on Bluetooth so your phone can connect to your car and start Hotspot automatically.",
                     fixLabel = "Open Bluetooth Settings"
                 ) { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
             }
             !HotspotAccessibilityService.isServiceRunning() -> {
                 showHealthWarning(
                     title = "Accessibility Service stopped",
-                    message = "Android paused the Accessibility Service. Re-enable 'Tesla Auto Hotspot' under Downloaded apps.",
+                    message = "Android paused the Accessibility Service. Re-enable 'Car Auto Hotspot' under Downloaded apps.",
                     fixLabel = "Re-enable Accessibility"
                 ) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             }
             prefs.targetDeviceAddress == null -> {
                 showHealthWarning(
-                    title = "No Tesla selected",
-                    message = "Pick your Tesla from paired Bluetooth devices so the app knows when you enter the car.",
-                    fixLabel = "Select Tesla"
+                    title = "No car selected",
+                    message = "Pick your car from paired Bluetooth devices so the app knows when you enter the car.",
+                    fixLabel = "Select Car"
                 ) { showBluetoothDevicePicker() }
             }
             !prefs.isCalibrated -> {
@@ -495,7 +495,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val bonded = adapter.bondedDevices
-            ?.sortedByDescending { (it.name ?: "").contains("tesla", ignoreCase = true) }
+            ?.sortedBy { (it.name ?: "zzz").lowercase() }
             .orEmpty()
 
         if (bonded.isEmpty()) {
@@ -509,7 +509,7 @@ class MainActivity : AppCompatActivity() {
         }.toTypedArray()
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("Select Your Tesla")
+            .setTitle("Select Your Car")
             .setItems(labels) { _, which ->
                 val selected = bonded[which]
                 prefs.targetDeviceAddress = selected.address

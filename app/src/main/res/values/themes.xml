@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.TeslaAutoHotspot" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.CarAutoHotspot" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/accent_primary</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSecondaryContainer">@color/accent_primary_soft</item>

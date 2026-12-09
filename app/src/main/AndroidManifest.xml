@@ -25,7 +25,7 @@
         android:label="@string/app_name"
         android:roundIcon="@drawable/ic_launcher_vector"
         android:supportsRtl="true"
-        android:theme="@style/Theme.TeslaAutoHotspot">
+        android:theme="@style/Theme.CarAutoHotspot">
 
         <activity
             android:name=".ui.MainActivity"
@@ -36,7 +36,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground service monitoring Bluetooth connection to Tesla -->
+        <!-- Foreground service monitoring Bluetooth connection to Car -->
         <service
             android:name=".bluetooth.BluetoothMonitorService"
             android:enabled="true"

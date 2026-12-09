@@ -1,4 +1,4 @@
-package com.tesla.autohotspot.hotspot
+package com.carautohotspot.app.hotspot
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

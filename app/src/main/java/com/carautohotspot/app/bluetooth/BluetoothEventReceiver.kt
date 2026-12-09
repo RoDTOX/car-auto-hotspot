@@ -1,4 +1,4 @@
-package com.tesla.autohotspot.bluetooth
+package com.carautohotspot.app.bluetooth
 
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.content.ContextCompat
-import com.tesla.autohotspot.data.AppPrefs
+import com.carautohotspot.app.data.AppPrefs
 
 /**
  * Manifest-registered receiver to wake the monitoring service if the OS killed it before a BT event.

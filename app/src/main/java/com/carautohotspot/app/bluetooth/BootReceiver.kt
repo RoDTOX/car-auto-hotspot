@@ -1,9 +1,9 @@
-package com.tesla.autohotspot.bluetooth
+package com.carautohotspot.app.bluetooth
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.tesla.autohotspot.data.AppPrefs
+import com.carautohotspot.app.data.AppPrefs
 
 class BootReceiver : BroadcastReceiver() {
 

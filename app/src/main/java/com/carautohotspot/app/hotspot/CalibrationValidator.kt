@@ -1,4 +1,4 @@
-package com.tesla.autohotspot.hotspot
+package com.carautohotspot.app.hotspot
 
 /**
  * Pure-Kotlin decision engine for Hotspot tile label extraction, keyword resolution,

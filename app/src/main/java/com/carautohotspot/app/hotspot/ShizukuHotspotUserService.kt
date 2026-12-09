@@ -1,7 +1,7 @@
-package com.tesla.autohotspot.hotspot
+package com.carautohotspot.app.hotspot
 
 import androidx.annotation.Keep
-import com.tesla.autohotspot.IShizukuHotspotService
+import com.carautohotspot.app.IShizukuHotspotService
 import kotlin.system.exitProcess
 
 /**

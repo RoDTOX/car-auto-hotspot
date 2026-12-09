@@ -1,4 +1,4 @@
-package com.tesla.autohotspot.data
+package com.carautohotspot.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -118,7 +118,7 @@ class AppPrefs(context: Context) {
     }
 
     fun getTileKeywords(): List<String> =
-        com.tesla.autohotspot.hotspot.CalibrationValidator.resolveSearchKeywords(hotspotButtonName)
+        com.carautohotspot.app.hotspot.CalibrationValidator.resolveSearchKeywords(hotspotButtonName)
 
     @Synchronized
     fun appendLog(message: String) {
@@ -150,7 +150,7 @@ class AppPrefs(context: Context) {
     }
 
     companion object {
-        private const val PREFS_NAME = "tesla_auto_hotspot_prefs"
+        private const val PREFS_NAME = "car_auto_hotspot_prefs"
         private const val KEY_ENABLED = "enabled"
         private const val KEY_AUTO_OFF = "auto_off_on_disconnect"
         private const val KEY_DISCONNECT_DELAY_SEC = "disconnect_delay_sec"
