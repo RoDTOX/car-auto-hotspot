@@ -238,84 +238,101 @@ class HotspotAccessibilityService : AccessibilityService() {
     ) {
         handler.postDelayed({
             val updatedNode = findMatchingNodeAcrossWindows(listOf(targetLabel))
-            val afterSig = updatedNode?.let { buildNodeSignature(it) } ?: initialSig
+            val afterSig = updatedNode?.let { buildNodeSignature(it) }
             val afterHotspotState = HotspotStateChecker.isHotspotEnabled(this)
+            val inferredUiOn = updatedNode?.let { inferNodeEnabledState(it, useCalibrated = false) }
 
-            val sigChanged = afterSig != initialSig
-            val netChanged = initialHotspotState != null && afterHotspotState != null && afterHotspotState != initialHotspotState
-
-            if (!sigChanged && !netChanged && !usedGesture && cx > 0 && cy > 0) {
-                // ACTION_CLICK was ignored by ColorOS -> retry with dispatchGesture!
-                AppPrefs(this).appendLog("[Calibrate] ACTION_CLICK had no effect, switching to gesture tap...")
-                tapAtCoordinates(cx, cy) {
-                    verifyFirstToggle(
-                        targetLabel = targetLabel,
-                        cx = cx,
-                        cy = cy,
-                        viewId = viewId,
-                        initialSig = initialSig,
-                        initialHotspotState = initialHotspotState,
-                        usedGesture = true,
-                        finish = finish
-                    )
+            when (val outcome = CalibrationValidator.evaluateFirstToggle(
+                buttonName = targetLabel,
+                initialHotspotOn = initialHotspotState,
+                afterHotspotOn = afterHotspotState,
+                initialSig = initialSig,
+                afterSig = afterSig,
+                updatedNodeFound = updatedNode != null,
+                inferredUiOn = inferredUiOn,
+                usedGesture = usedGesture,
+                canTryGesture = cx > 0 && cy > 0
+            )) {
+                is CalibrationValidator.FirstToggleOutcome.RetryWithGesture -> {
+                    AppPrefs(this).appendLog("[Calibrate] ACTION_CLICK had no effect, switching to gesture tap...")
+                    tapAtCoordinates(cx, cy) {
+                        verifyFirstToggle(
+                            targetLabel = targetLabel,
+                            cx = cx,
+                            cy = cy,
+                            viewId = viewId,
+                            initialSig = initialSig,
+                            initialHotspotState = initialHotspotState,
+                            usedGesture = true,
+                            finish = finish
+                        )
+                    }
+                    return@postDelayed
                 }
-                return@postDelayed
-            }
 
-            if (!sigChanged && !netChanged) {
-                finish(false, "Tapped '$targetLabel' but Hotspot state did not change")
-                return@postDelayed
-            }
+                is CalibrationValidator.FirstToggleOutcome.Failure -> {
+                    AppPrefs(this).clearCalibration()
+                    finish(false, outcome.reason)
+                    return@postDelayed
+                }
 
-            // Determine which signature is ON and which is OFF
-            val isNowOn = afterHotspotState
-                ?: updatedNode?.let { inferNodeEnabledState(it, useCalibrated = false) }
-                ?: true
+                is CalibrationValidator.FirstToggleOutcome.Success -> {
+                    AppPrefs(this).appendLog(
+                        "[Calibrate] Step 1 OK (Hotspot=${if (outcome.isNowOn) "ON" else "OFF"}). Restoring OFF..."
+                    )
 
-            val onSig = if (isNowOn) afterSig else initialSig
-            val offSig = if (isNowOn) initialSig else afterSig
+                    if (outcome.isNowOn) {
+                        val restoreAction: () -> Unit = {
+                            handler.postDelayed({
+                                val finalNode = findMatchingNodeAcrossWindows(listOf(targetLabel))
+                                val finalSig = finalNode?.let { buildNodeSignature(it) }
+                                val finalHotspotState = HotspotStateChecker.isHotspotEnabled(this)
+                                val restoreErr = CalibrationValidator.evaluateRestoreOff(
+                                    buttonName = targetLabel,
+                                    afterRestoreHotspotOn = finalHotspotState,
+                                    expectedOffSig = outcome.offSignature,
+                                    finalSig = finalSig
+                                )
+                                if (restoreErr != null) {
+                                    AppPrefs(this).clearCalibration()
+                                    finish(false, restoreErr)
+                                } else {
+                                    AppPrefs(this).saveCalibration(
+                                        buttonName = targetLabel,
+                                        centerX = cx,
+                                        centerY = cy,
+                                        viewId = viewId,
+                                        onSignature = outcome.onSignature,
+                                        offSignature = finalSig ?: outcome.offSignature,
+                                        useGesture = usedGesture
+                                    )
+                                    val modeStr = if (usedGesture) "Gesture tap" else "Accessibility click"
+                                    finish(true, "Calibrated '$targetLabel' ($modeStr)")
+                                }
+                            }, 2000L)
+                        }
 
-            AppPrefs(this).appendLog("[Calibrate] Step 1 OK (Hotspot=${if (isNowOn) "ON" else "OFF"}). Restoring OFF...")
-
-            // Step 2: Toggle back if currently ON so we finish cleanly with Hotspot OFF
-            if (isNowOn) {
-                val restoreAction: () -> Unit = {
-                    handler.postDelayed({
-                        val finalNode = findMatchingNodeAcrossWindows(listOf(targetLabel))
-                        val finalSig = finalNode?.let { buildNodeSignature(it) }
+                        if (usedGesture || updatedNode == null || !clickNodeOrParent(updatedNode)) {
+                            tapAtCoordinates(cx, cy) { restoreAction() }
+                        } else {
+                            restoreAction()
+                        }
+                    } else {
                         AppPrefs(this).saveCalibration(
                             buttonName = targetLabel,
                             centerX = cx,
                             centerY = cy,
                             viewId = viewId,
-                            onSignature = onSig,
-                            offSignature = finalSig ?: offSig,
+                            onSignature = outcome.onSignature,
+                            offSignature = outcome.offSignature,
                             useGesture = usedGesture
                         )
                         val modeStr = if (usedGesture) "Gesture tap" else "Accessibility click"
-                        finish(true, "Done! Calibrated '$targetLabel' ($modeStr)")
-                    }, 1600L)
+                        finish(true, "Calibrated '$targetLabel' ($modeStr)")
+                    }
                 }
-
-                if (usedGesture || updatedNode == null || !clickNodeOrParent(updatedNode)) {
-                    tapAtCoordinates(cx, cy) { restoreAction() }
-                } else {
-                    restoreAction()
-                }
-            } else {
-                AppPrefs(this).saveCalibration(
-                    buttonName = targetLabel,
-                    centerX = cx,
-                    centerY = cy,
-                    viewId = viewId,
-                    onSignature = onSig,
-                    offSignature = offSig,
-                    useGesture = usedGesture
-                )
-                val modeStr = if (usedGesture) "Gesture tap" else "Accessibility click"
-                finish(true, "Done! Calibrated '$targetLabel' ($modeStr)")
             }
-        }, 1800L)
+        }, 2200L)
     }
 
     // -------------------------------------------------------------------------
@@ -522,40 +539,21 @@ class HotspotAccessibilityService : AccessibilityService() {
     }
 
     private fun extractBestLabel(node: AccessibilityNodeInfo): String {
-        val stateWords = setOf("on", "off", "activat", "dezactivat", "pornit", "oprit")
-
-        // 1. Prefer contentDescription (on ColorOS 16, Switch.text is "On"/"Off" while contentDescription is "Personal hotspot")
-        val desc = node.contentDescription?.toString()?.trim().orEmpty()
-        if (desc.isNotEmpty()) {
-            val cleaned = desc.substringBefore(",").trim()
-            if (cleaned.isNotEmpty() && cleaned.lowercase() !in stateWords) {
-                return cleaned
-            }
-        }
-
-        // 2. Direct text if it is not just a state word ("On"/"Off")
-        val directText = node.text?.toString()?.trim().orEmpty()
-        if (directText.isNotEmpty() && directText.lowercase() !in stateWords) {
-            return directText
-        }
-
-        // 3. Search sibling/child TextViews inside the parent tile container
-        val container = node.parent ?: node
-        val found = findNonStateText(container, stateWords)
-        if (found != null) return found
-
-        return ""
+        val siblings = mutableListOf<String>()
+        collectNodeTexts(node.parent ?: node, siblings)
+        return CalibrationValidator.extractBestTileLabel(
+            contentDesc = node.contentDescription?.toString(),
+            directText = node.text?.toString(),
+            siblingTexts = siblings
+        )
     }
 
-    private fun findNonStateText(node: AccessibilityNodeInfo?, stateWords: Set<String>): String? {
-        if (node == null) return null
-        val t = node.text?.toString()?.trim().orEmpty()
-        if (t.isNotEmpty() && t.lowercase() !in stateWords) return t
+    private fun collectNodeTexts(node: AccessibilityNodeInfo?, out: MutableList<String>) {
+        if (node == null) return
+        node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
         for (i in 0 until node.childCount) {
-            val res = findNonStateText(node.getChild(i), stateWords)
-            if (res != null) return res
+            collectNodeTexts(node.getChild(i), out)
         }
-        return null
     }
 
     private fun launchTetherSettings(): Boolean {

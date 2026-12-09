@@ -44,7 +44,15 @@ class AppPrefs(context: Context) {
         set(value) {
             val cleaned = value.trim()
             val safe = if (cleaned.isEmpty() || cleaned.lowercase() in INVALID_STATE_LABELS) DEFAULT_BUTTON_NAME else cleaned
-            prefs.edit().putString(KEY_BUTTON_NAME, safe).apply()
+            val previous = prefs.getString(KEY_BUTTON_NAME, null)
+            val editor = prefs.edit().putString(KEY_BUTTON_NAME, safe)
+            if (previous != null && !previous.equals(safe, ignoreCase = true)) {
+                // Changing button name invalidates prior calibration until re-verified
+                editor.putBoolean(KEY_CALIBRATED, false)
+                    .remove(KEY_CAL_ON_SIG)
+                    .remove(KEY_CAL_OFF_SIG)
+            }
+            editor.apply()
         }
 
     // Calibration profile saved by Calibration Wizard
@@ -97,19 +105,20 @@ class AppPrefs(context: Context) {
             .apply()
     }
 
-    fun getTileKeywords(): List<String> {
-        val primary = hotspotButtonName.trim()
-        val list = mutableListOf<String>()
-        if (primary.isNotEmpty()) {
-            list.add(primary)
-        }
-        FALLBACK_KEYWORDS.forEach { kw ->
-            if (list.none { it.equals(kw, ignoreCase = true) }) {
-                list.add(kw)
-            }
-        }
-        return list
+    fun clearCalibration() {
+        prefs.edit()
+            .putBoolean(KEY_CALIBRATED, false)
+            .remove(KEY_CAL_X)
+            .remove(KEY_CAL_Y)
+            .remove(KEY_CAL_VIEW_ID)
+            .remove(KEY_CAL_ON_SIG)
+            .remove(KEY_CAL_OFF_SIG)
+            .putBoolean(KEY_CAL_USE_GESTURE, false)
+            .apply()
     }
+
+    fun getTileKeywords(): List<String> =
+        com.tesla.autohotspot.hotspot.CalibrationValidator.resolveSearchKeywords(hotspotButtonName)
 
     @Synchronized
     fun appendLog(message: String) {

@@ -1,16 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_screen">#0D0F14</color>
-    <color name="bg_card">#161922</color>
-    <color name="bg_pill_subtle">#222736</color>
-    <color name="border_card">#272C3B</color>
-    <color name="text_primary">#F3F4F6</color>
-    <color name="text_secondary">#9CA3AF</color>
-    <color name="tesla_red">#E31937</color>
-    <color name="tesla_red_soft">#2AE31937</color>
-    <color name="status_ok">#4ADE80</color>
-    <color name="status_ok_bg">#2422C55E</color>
+    <!-- Pleasant Midnight Ocean Slate (not pitch black) -->
+    <color name="bg_screen">#162032</color>
+    <color name="bg_card">#1E2B42</color>
+    <color name="bg_pill_subtle">#283956</color>
+    <color name="border_card">#2F4263</color>
+    <color name="text_primary">#F1F5F9</color>
+    <color name="text_secondary">#94A3B8</color>
+
+    <!-- Bright Electric EV Blue accent -->
+    <color name="accent_primary">#3B82F6</color>
+    <color name="accent_primary_soft">#1E3A5F</color>
+    <color name="accent_primary_text">#93C5FD</color>
+
+    <!-- Calm status tones -->
+    <color name="status_ok">#34D399</color>
+    <color name="status_ok_bg">#132F2E</color>
+    <color name="status_ok_border">#1F5149</color>
     <color name="status_warn">#FBBF24</color>
-    <color name="status_warn_bg">#24F59E0B</color>
+    <color name="status_warn_bg">#2E281B</color>
+    <color name="status_warn_border">#544624</color>
     <color name="status_error">#F87171</color>
 </resources>

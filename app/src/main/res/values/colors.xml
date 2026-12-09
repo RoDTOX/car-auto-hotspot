@@ -1,16 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_screen">#F4F6F9</color>
+    <color name="bg_screen">#F2F6FC</color>
     <color name="bg_card">#FFFFFF</color>
-    <color name="bg_pill_subtle">#EEF1F6</color>
-    <color name="border_card">#E3E7EE</color>
-    <color name="text_primary">#111827</color>
-    <color name="text_secondary">#6B7280</color>
-    <color name="tesla_red">#E31937</color>
-    <color name="tesla_red_soft">#1AE31937</color>
-    <color name="status_ok">#15803D</color>
-    <color name="status_ok_bg">#1A16A34A</color>
+    <color name="bg_pill_subtle">#E8F0FE</color>
+    <color name="border_card">#DCE4F0</color>
+    <color name="text_primary">#0F172A</color>
+    <color name="text_secondary">#475569</color>
+
+    <!-- Positive Electric EV Blue accent (no alarming red on buttons) -->
+    <color name="accent_primary">#2563EB</color>
+    <color name="accent_primary_soft">#DBEAFE</color>
+    <color name="accent_primary_text">#1D4ED8</color>
+
+    <!-- Calm status tones -->
+    <color name="status_ok">#059669</color>
+    <color name="status_ok_bg">#ECFDF5</color>
+    <color name="status_ok_border">#A7F3D0</color>
     <color name="status_warn">#B45309</color>
-    <color name="status_warn_bg">#1AD97706</color>
-    <color name="status_error">#B91C1C</color>
+    <color name="status_warn_bg">#FFFBEB</color>
+    <color name="status_warn_border">#FDE68A</color>
+    <color name="status_error">#DC2626</color>
 </resources>

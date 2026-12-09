@@ -13,7 +13,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingStart="20dp"
-        android:paddingTop="16dp"
+        android:paddingTop="18dp"
         android:paddingEnd="20dp"
         android:paddingBottom="32dp">
 
@@ -26,8 +26,8 @@
             android:orientation="horizontal">
 
             <ImageView
-                android:layout_width="42dp"
-                android:layout_height="42dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:contentDescription="@string/app_name"
                 android:src="@drawable/ic_launcher_vector" />
 
@@ -66,13 +66,13 @@
                 android:paddingEnd="12dp"
                 android:paddingBottom="5dp"
                 android:text="SETUP"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/accent_primary_text"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <!-- =============================================================== -->
-        <!-- MODE 1: SIMPLE HOME VIEW (shown once setup is complete)         -->
+        <!-- MODE 1: SIMPLE HOME VIEW                                        -->
         <!-- =============================================================== -->
         <LinearLayout
             android:id="@+id/homeViewContainer"
@@ -87,10 +87,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="14dp"
-                app:cardBackgroundColor="@color/bg_card"
+                app:cardBackgroundColor="@color/status_ok_bg"
                 app:cardCornerRadius="20dp"
                 app:cardElevation="0dp"
-                app:strokeColor="@color/border_card"
+                app:strokeColor="@color/status_ok_border"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -105,14 +105,22 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
+                        <ImageView
+                            android:id="@+id/ivHealthIcon"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:contentDescription="Status"
+                            android:src="@drawable/ic_check_circle" />
+
                         <TextView
                             android:id="@+id/tvHealthTitle"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
                             android:layout_weight="1"
-                            android:text="Everything looks good"
+                            android:text="Everything is ready"
                             android:textColor="@color/status_ok"
-                            android:textSize="16sp"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
 
                         <com.google.android.material.button.MaterialButton
@@ -121,7 +129,8 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:minWidth="0dp"
-                            android:text="Recheck" />
+                            android:text="Recheck"
+                            android:textColor="@color/accent_primary" />
                     </LinearLayout>
 
                     <TextView
@@ -129,6 +138,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
+                        android:lineSpacingExtra="2dp"
                         android:text="All permissions and Hotspot calibration are active."
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
@@ -138,6 +148,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
+                        android:minHeight="46dp"
                         android:text="Fix Now"
                         android:visibility="gone"
                         app:cornerRadius="12dp" />
@@ -167,11 +178,18 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <ImageView
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
-                            android:contentDescription="Tesla"
-                            android:src="@drawable/ic_car" />
+                        <FrameLayout
+                            android:layout_width="42dp"
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_icon_circle">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="Tesla"
+                                android:src="@drawable/ic_car" />
+                        </FrameLayout>
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -209,7 +227,7 @@
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="16dp"
                         android:layout_marginBottom="12dp"
                         android:background="@color/border_card" />
 
@@ -224,7 +242,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="2dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -242,7 +260,8 @@
                             style="@style/Widget.Material3.Button.TextButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Change" />
+                            android:text="Change"
+                            android:textColor="@color/accent_primary" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -258,6 +277,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="6dp"
                             android:layout_weight="1"
+                            android:minHeight="48dp"
                             android:text="Test ON"
                             app:cornerRadius="12dp" />
 
@@ -268,8 +288,11 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
+                            android:minHeight="48dp"
                             android:text="Test OFF"
-                            app:cornerRadius="12dp" />
+                            android:textColor="@color/text_primary"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/border_card" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -287,17 +310,19 @@
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Edit Setup / Car" />
+                    android:text="Edit Setup / Car"
+                    android:textColor="@color/accent_primary" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnToggleAdvanced"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Advanced" />
+                    android:text="Advanced"
+                    android:textColor="@color/text_secondary" />
             </LinearLayout>
 
-            <!-- Collapsible Advanced Card (hidden by default) -->
+            <!-- Collapsible Advanced Card -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardAdvanced"
                 android:layout_width="match_parent"
@@ -375,7 +400,8 @@
                             style="@style/Widget.Material3.Button.TextButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Clear" />
+                            android:text="Clear"
+                            android:textColor="@color/accent_primary" />
                     </LinearLayout>
 
                     <TextView
@@ -392,7 +418,7 @@
         </LinearLayout>
 
         <!-- =============================================================== -->
-        <!-- MODE 2: INITIAL SETUP VIEW (clean 4-step onboarding)            -->
+        <!-- MODE 2: INITIAL SETUP VIEW                                      -->
         <!-- =============================================================== -->
         <LinearLayout
             android:id="@+id/setupViewContainer"
@@ -415,21 +441,38 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="18dp">
+                    android:padding="20dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Quick Setup"
+                            android:textColor="@color/text_primary"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSetupProgress"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0 of 5 ready"
+                            android:textColor="@color/accent_primary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Quick Setup"
-                        android:textColor="@color/text_primary"
-                        android:textSize="17sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:layout_marginBottom="14dp"
+                        android:layout_marginTop="3dp"
+                        android:layout_marginBottom="16dp"
                         android:text="Complete these steps once, then everything runs automatically."
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
@@ -439,11 +482,13 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
+                        android:minHeight="48dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -466,9 +511,10 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnGrantPermissions"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:minWidth="88dp"
                             android:text="Allow"
                             app:cornerRadius="10dp" />
                     </LinearLayout>
@@ -479,11 +525,13 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:gravity="center_vertical"
+                        android:minHeight="48dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -506,9 +554,10 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOpenAccessibility"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:minWidth="88dp"
                             android:text="Open"
                             app:cornerRadius="10dp" />
                     </LinearLayout>
@@ -519,11 +568,13 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:gravity="center_vertical"
+                        android:minHeight="48dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -546,9 +597,10 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnSelectDevice"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:minWidth="88dp"
                             android:text="Select"
                             app:cornerRadius="10dp" />
                     </LinearLayout>
@@ -559,11 +611,13 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:gravity="center_vertical"
+                        android:minHeight="48dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="10dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -586,9 +640,10 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnIgnoreBattery"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:minWidth="88dp"
                             android:text="Allow"
                             app:cornerRadius="10dp" />
                     </LinearLayout>
@@ -597,7 +652,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginTop="16dp"
-                        android:layout_marginBottom="14dp"
+                        android:layout_marginBottom="16dp"
                         android:background="@color/border_card" />
 
                     <!-- Step 5: Hotspot Calibration -->
@@ -613,7 +668,7 @@
                         android:id="@+id/tvCalibrationStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
+                        android:layout_marginTop="4dp"
                         android:text="Not calibrated yet"
                         android:textColor="@color/status_warn"
                         android:textSize="13sp"
@@ -623,7 +678,7 @@
                         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:hint="Button name in Quick Settings"
                         app:boxCornerRadiusBottomEnd="12dp"
                         app:boxCornerRadiusBottomStart="12dp"
@@ -641,7 +696,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:orientation="horizontal">
 
                         <com.google.android.material.button.MaterialButton
@@ -650,26 +705,28 @@
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="6dp"
                             android:layout_weight="1"
+                            android:minHeight="48dp"
                             android:text="Calibrate"
                             app:cornerRadius="12dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnLearnByTap"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"
                             android:layout_weight="1"
+                            android:minHeight="48dp"
                             android:text="Pick by Tap"
                             app:cornerRadius="12dp" />
                     </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnFinishSetup"
-                        style="@style/Widget.Material3.Button.TonalButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
+                        android:minHeight="48dp"
                         android:text="Continue to Dashboard"
                         app:cornerRadius="12dp" />
                 </LinearLayout>

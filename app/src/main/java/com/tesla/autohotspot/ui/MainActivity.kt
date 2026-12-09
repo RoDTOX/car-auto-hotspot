@@ -165,12 +165,24 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnTestOn.setOnClickListener {
+            if (!prefs.isCalibrated) {
+                toast("Calibrate your Hotspot button first")
+                forceSetupMode = true
+                updateViewMode()
+                return@setOnClickListener
+            }
             HotspotOrchestrator.setHotspot(this, desiredEnabled = true, reason = "Manual Test ON") { ok, msg ->
                 if (!ok) toast(msg)
             }
         }
 
         binding.btnTestOff.setOnClickListener {
+            if (!prefs.isCalibrated) {
+                toast("Calibrate your Hotspot button first")
+                forceSetupMode = true
+                updateViewMode()
+                return@setOnClickListener
+            }
             HotspotOrchestrator.setHotspot(this, desiredEnabled = false, reason = "Manual Test OFF") { ok, msg ->
                 if (!ok) toast(msg)
             }
@@ -347,6 +359,12 @@ class MainActivity : AppCompatActivity() {
             binding.tvCalibrationStatus.text = "Not calibrated yet — tap Calibrate once"
             binding.tvCalibrationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
         }
+
+        val completedSteps = listOf(permsOk, a11yOk, carOk, batteryOk, prefs.isCalibrated).count { it }
+        binding.tvSetupProgress.text = "$completedSteps of 5 ready"
+        binding.tvSetupProgress.setTextColor(
+            ContextCompat.getColor(this, if (completedSteps == 5) R.color.status_ok else R.color.accent_primary)
+        )
     }
 
     private fun refreshHomeInfo() {
@@ -435,13 +453,19 @@ class MainActivity : AppCompatActivity() {
                 ) { openBatteryOptimizationSettings() }
             }
             !prefs.isEnabled -> {
+                binding.cardHealth.setCardBackgroundColor(ContextCompat.getColor(this, R.color.bg_card))
+                binding.cardHealth.strokeColor = ContextCompat.getColor(this, R.color.border_card)
+                binding.ivHealthIcon.setImageResource(R.drawable.ic_info_circle)
                 binding.tvHealthTitle.text = "Automation is paused"
-                binding.tvHealthTitle.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+                binding.tvHealthTitle.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
                 binding.tvHealthMessage.text = "Everything is configured. Turn on the switch below to resume automatic Hotspot."
                 binding.btnHealthFix.visibility = View.GONE
                 currentFixAction = null
             }
             else -> {
+                binding.cardHealth.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_ok_bg))
+                binding.cardHealth.strokeColor = ContextCompat.getColor(this, R.color.status_ok_border)
+                binding.ivHealthIcon.setImageResource(R.drawable.ic_check_circle)
                 binding.tvHealthTitle.text = "Everything is ready"
                 binding.tvHealthTitle.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
                 binding.tvHealthMessage.text =
@@ -458,6 +482,9 @@ class MainActivity : AppCompatActivity() {
         fixLabel: String,
         action: () -> Unit
     ) {
+        binding.cardHealth.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_warn_bg))
+        binding.cardHealth.strokeColor = ContextCompat.getColor(this, R.color.status_warn_border)
+        binding.ivHealthIcon.setImageResource(R.drawable.ic_info_circle)
         binding.tvHealthTitle.text = title
         binding.tvHealthTitle.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
         binding.tvHealthMessage.text = message
@@ -471,7 +498,7 @@ class MainActivity : AppCompatActivity() {
         when {
             showSetup -> {
                 binding.tvHeroBadge.text = "SETUP"
-                binding.tvHeroBadge.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+                binding.tvHeroBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_primary_text))
             }
             prefs.isEnabled -> {
                 binding.tvHeroBadge.text = "ACTIVE"
