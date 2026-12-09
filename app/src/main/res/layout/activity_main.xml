@@ -55,20 +55,6 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/tvHeroBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_pill"
-                android:paddingStart="12dp"
-                android:paddingTop="5dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="5dp"
-                android:text="SETUP"
-                android:textColor="@color/accent_primary_text"
-                android:textSize="11sp"
-                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- =============================================================== -->
@@ -118,19 +104,10 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="10dp"
                             android:layout_weight="1"
-                            android:text="Everything is ready"
+                            android:text="Ready"
                             android:textColor="@color/status_ok"
-                            android:textSize="15sp"
+                            android:textSize="16sp"
                             android:textStyle="bold" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnRecheckHealth"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="0dp"
-                            android:text="Recheck"
-                            android:textColor="@color/accent_primary" />
                     </LinearLayout>
 
                     <TextView
@@ -138,8 +115,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:lineSpacingExtra="2dp"
-                        android:text="All permissions and Hotspot calibration are active."
+                        android:text="Watching for your Tesla"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
 
@@ -263,37 +239,6 @@
                             android:text="Change"
                             android:textColor="@color/accent_primary" />
                     </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTestOn"
-                            style="@style/Widget.Material3.Button.TonalButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:text="Test ON"
-                            app:cornerRadius="12dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTestOff"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:layout_weight="1"
-                            android:minHeight="48dp"
-                            android:text="Test OFF"
-                            android:textColor="@color/text_primary"
-                            app:cornerRadius="12dp"
-                            app:strokeColor="@color/border_card" />
-                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -310,7 +255,7 @@
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Edit Setup / Car"
+                    android:text="Setup"
                     android:textColor="@color/accent_primary" />
 
                 <com.google.android.material.button.MaterialButton
@@ -318,6 +263,7 @@
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
                     android:text="Advanced"
                     android:textColor="@color/text_secondary" />
             </LinearLayout>
@@ -721,13 +667,46 @@
                             app:cornerRadius="12dp" />
                     </LinearLayout>
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTestOn"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:minHeight="46dp"
+                            android:text="Test ON"
+                            android:textColor="@color/text_primary"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/border_card" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTestOff"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:minHeight="46dp"
+                            android:text="Test OFF"
+                            android:textColor="@color/text_primary"
+                            app:cornerRadius="12dp"
+                            app:strokeColor="@color/border_card" />
+                    </LinearLayout>
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnFinishSetup"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
                         android:minHeight="48dp"
-                        android:text="Continue to Dashboard"
+                        android:text="Done"
                         app:cornerRadius="12dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

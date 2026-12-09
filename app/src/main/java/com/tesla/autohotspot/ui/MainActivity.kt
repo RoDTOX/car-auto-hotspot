@@ -131,7 +131,6 @@ class MainActivity : AppCompatActivity() {
                 BluetoothMonitorService.stop(this)
             }
             refreshHealthCard()
-            updateHeroBadge()
         }
 
         binding.switchAutoOff.setOnCheckedChangeListener { _, isChecked ->
@@ -155,9 +154,8 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
-        binding.btnRecheckHealth.setOnClickListener {
+        binding.cardHealth.setOnClickListener {
             refreshAll()
-            toast("System check complete")
         }
 
         binding.btnHealthFix.setOnClickListener {
@@ -167,24 +165,20 @@ class MainActivity : AppCompatActivity() {
         binding.btnTestOn.setOnClickListener {
             if (!prefs.isCalibrated) {
                 toast("Calibrate your Hotspot button first")
-                forceSetupMode = true
-                updateViewMode()
                 return@setOnClickListener
             }
-            HotspotOrchestrator.setHotspot(this, desiredEnabled = true, reason = "Manual Test ON") { ok, msg ->
-                if (!ok) toast(msg)
+            HotspotOrchestrator.setHotspot(this, desiredEnabled = true, reason = "Manual Test ON") { _, msg ->
+                toast(msg)
             }
         }
 
         binding.btnTestOff.setOnClickListener {
             if (!prefs.isCalibrated) {
                 toast("Calibrate your Hotspot button first")
-                forceSetupMode = true
-                updateViewMode()
                 return@setOnClickListener
             }
-            HotspotOrchestrator.setHotspot(this, desiredEnabled = false, reason = "Manual Test OFF") { ok, msg ->
-                if (!ok) toast(msg)
+            HotspotOrchestrator.setHotspot(this, desiredEnabled = false, reason = "Manual Test OFF") { _, msg ->
+                toast(msg)
             }
         }
 
@@ -196,7 +190,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnToggleAdvanced.setOnClickListener {
             val showing = binding.cardAdvanced.visibility == View.VISIBLE
             binding.cardAdvanced.visibility = if (showing) View.GONE else View.VISIBLE
-            binding.btnToggleAdvanced.text = if (showing) "Advanced" else "Hide Advanced"
+            binding.btnToggleAdvanced.text = if (showing) "Advanced" else "Hide"
         }
 
         binding.switchHybridShizuku.setOnCheckedChangeListener { _, isChecked ->
@@ -304,7 +298,6 @@ class MainActivity : AppCompatActivity() {
         refreshHomeInfo()
         refreshHealthCard()
         updateViewMode()
-        updateHeroBadge()
     }
 
     private fun isCoreSetupComplete(): Boolean {
@@ -456,9 +449,9 @@ class MainActivity : AppCompatActivity() {
                 binding.cardHealth.setCardBackgroundColor(ContextCompat.getColor(this, R.color.bg_card))
                 binding.cardHealth.strokeColor = ContextCompat.getColor(this, R.color.border_card)
                 binding.ivHealthIcon.setImageResource(R.drawable.ic_info_circle)
-                binding.tvHealthTitle.text = "Automation is paused"
+                binding.tvHealthTitle.text = "Paused"
                 binding.tvHealthTitle.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-                binding.tvHealthMessage.text = "Everything is configured. Turn on the switch below to resume automatic Hotspot."
+                binding.tvHealthMessage.text = "Turn on the switch below to resume."
                 binding.btnHealthFix.visibility = View.GONE
                 currentFixAction = null
             }
@@ -466,10 +459,9 @@ class MainActivity : AppCompatActivity() {
                 binding.cardHealth.setCardBackgroundColor(ContextCompat.getColor(this, R.color.status_ok_bg))
                 binding.cardHealth.strokeColor = ContextCompat.getColor(this, R.color.status_ok_border)
                 binding.ivHealthIcon.setImageResource(R.drawable.ic_check_circle)
-                binding.tvHealthTitle.text = "Everything is ready"
+                binding.tvHealthTitle.text = "Ready"
                 binding.tvHealthTitle.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
-                binding.tvHealthMessage.text =
-                    "Monitoring ${prefs.targetDeviceName}. Hotspot turns ON when you enter your Tesla."
+                binding.tvHealthMessage.text = "Watching for ${prefs.targetDeviceName}."
                 binding.btnHealthFix.visibility = View.GONE
                 currentFixAction = null
             }
@@ -491,24 +483,6 @@ class MainActivity : AppCompatActivity() {
         binding.btnHealthFix.text = fixLabel
         binding.btnHealthFix.visibility = View.VISIBLE
         currentFixAction = action
-    }
-
-    private fun updateHeroBadge() {
-        val showSetup = forceSetupMode || !isCoreSetupComplete()
-        when {
-            showSetup -> {
-                binding.tvHeroBadge.text = "SETUP"
-                binding.tvHeroBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_primary_text))
-            }
-            prefs.isEnabled -> {
-                binding.tvHeroBadge.text = "ACTIVE"
-                binding.tvHeroBadge.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
-            }
-            else -> {
-                binding.tvHeroBadge.text = "PAUSED"
-                binding.tvHeroBadge.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-            }
-        }
     }
 
     @SuppressLint("MissingPermission")
