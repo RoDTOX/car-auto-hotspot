@@ -175,10 +175,23 @@ class MainActivity : AppCompatActivity() {
             val name = binding.etButtonName.text?.toString().orEmpty().trim()
             prefs.hotspotButtonName = name
             binding.etButtonName.setText(prefs.hotspotButtonName)
-            toast("Calibrating - please wait...")
-            HotspotAccessibilityService.requestCalibration(prefs.hotspotButtonName) { _, msg ->
-                updateCalibrationStatus()
-                toast(msg)
+            binding.tvCalibrationStatus.text = "Calibrating '${prefs.hotspotButtonName}'... please wait"
+            binding.tvCalibrationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+
+            HotspotAccessibilityService.requestCalibration(prefs.hotspotButtonName) { ok, msg ->
+                if (ok) {
+                    updateCalibrationStatus()
+                } else {
+                    binding.tvCalibrationStatus.text = "Calibration failed: $msg"
+                    binding.tvCalibrationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_error))
+                }
+                if (!isFinishing && !isDestroyed) {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(if (ok) "Calibration Successful" else "Calibration Failed")
+                        .setMessage(msg)
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
             }
         }
 
@@ -192,11 +205,18 @@ class MainActivity : AppCompatActivity() {
             HotspotAccessibilityService.requestLearnByTap { ok, labelOrErr, _, _ ->
                 if (ok) {
                     binding.etButtonName.setText(labelOrErr)
-                    toast("Captured '$labelOrErr'. Now tap Calibrate.")
-                } else {
-                    toast(labelOrErr)
                 }
                 updateCalibrationStatus()
+                if (!isFinishing && !isDestroyed) {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle(if (ok) "Button Captured" else "Could Not Capture Button")
+                        .setMessage(
+                            if (ok) "Detected button '$labelOrErr'. Tap Calibrate now to verify automatic ON/OFF."
+                            else labelOrErr
+                        )
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
             }
         }
 

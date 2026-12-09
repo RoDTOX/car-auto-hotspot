@@ -727,12 +727,66 @@ class HotspotAccessibilityService : AccessibilityService() {
         return false
     }
 
+    private fun isSystemUiShadeOpen(): Boolean {
+        val activePkg = rootInActiveWindow?.packageName?.toString().orEmpty()
+        if (activePkg == "com.android.systemui") return true
+        return try {
+            windows?.any { w ->
+                w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM &&
+                    w.root?.packageName?.toString() == "com.android.systemui" &&
+                    (w.root?.let { dfsHasQuickSettingsNode(it) } == true)
+            } == true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun dfsHasQuickSettingsNode(node: AccessibilityNodeInfo?): Boolean {
+        if (node == null) return false
+        val id = node.viewIdResourceName.orEmpty()
+        if (id.contains("qs", ignoreCase = true) || id.contains("tile", ignoreCase = true)) {
+            return true
+        }
+        for (i in 0 until node.childCount) {
+            if (dfsHasQuickSettingsNode(node.getChild(i))) return true
+        }
+        return false
+    }
+
+    private fun swipeUpToCloseShade() {
+        val dm = resources.displayMetrics
+        val cx = dm.widthPixels / 2f
+        val startY = dm.heightPixels * 0.85f
+        val endY = dm.heightPixels * 0.25f
+        val path = Path().apply {
+            moveTo(cx, startY)
+            lineTo(cx, endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 180L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        dispatchGesture(gesture, null, null)
+    }
+
     private fun dismissShade() {
+        // 1. Standard Android 12+ action
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
         } else {
             performGlobalAction(GLOBAL_ACTION_BACK)
         }
+
+        // 2. ColorOS 16 split Control Center often ignores DISMISS_NOTIFICATION_SHADE -> verify & send BACK
+        handler.postDelayed({
+            if (isSystemUiShadeOpen()) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                // 3. Final fallback: physical swipe-up gesture if Control Center is still visible
+                handler.postDelayed({
+                    if (isSystemUiShadeOpen()) {
+                        swipeUpToCloseShade()
+                    }
+                }, 250L)
+            }
+        }, 250L)
     }
 
     @Suppress("DEPRECATION")
