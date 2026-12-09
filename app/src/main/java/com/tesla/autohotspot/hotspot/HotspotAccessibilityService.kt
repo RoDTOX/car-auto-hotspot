@@ -522,22 +522,40 @@ class HotspotAccessibilityService : AccessibilityService() {
     }
 
     private fun extractBestLabel(node: AccessibilityNodeInfo): String {
-        val directText = node.text?.toString()?.trim().orEmpty()
-        if (directText.isNotEmpty()) return directText
+        val stateWords = setOf("on", "off", "activat", "dezactivat", "pornit", "oprit")
 
-        // Search child TextViews inside clicked tile container
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val t = child.text?.toString()?.trim().orEmpty()
-            if (t.isNotEmpty()) return t
-        }
-
+        // 1. Prefer contentDescription (on ColorOS 16, Switch.text is "On"/"Off" while contentDescription is "Personal hotspot")
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
         if (desc.isNotEmpty()) {
-            // ColorOS contentDescription is often "Personal hotspot, Off" -> take text before comma
-            return desc.substringBefore(",").trim()
+            val cleaned = desc.substringBefore(",").trim()
+            if (cleaned.isNotEmpty() && cleaned.lowercase() !in stateWords) {
+                return cleaned
+            }
         }
+
+        // 2. Direct text if it is not just a state word ("On"/"Off")
+        val directText = node.text?.toString()?.trim().orEmpty()
+        if (directText.isNotEmpty() && directText.lowercase() !in stateWords) {
+            return directText
+        }
+
+        // 3. Search sibling/child TextViews inside the parent tile container
+        val container = node.parent ?: node
+        val found = findNonStateText(container, stateWords)
+        if (found != null) return found
+
         return ""
+    }
+
+    private fun findNonStateText(node: AccessibilityNodeInfo?, stateWords: Set<String>): String? {
+        if (node == null) return null
+        val t = node.text?.toString()?.trim().orEmpty()
+        if (t.isNotEmpty() && t.lowercase() !in stateWords) return t
+        for (i in 0 until node.childCount) {
+            val res = findNonStateText(node.getChild(i), stateWords)
+            if (res != null) return res
+        }
+        return null
     }
 
     private fun launchTetherSettings(): Boolean {
@@ -570,18 +588,39 @@ class HotspotAccessibilityService : AccessibilityService() {
         }
         rootInActiveWindow?.let { roots.add(it) }
 
+        val matches = mutableListOf<AccessibilityNodeInfo>()
         for (root in roots) {
-            val found = dfsFindByKeywords(root, keywords)
-            if (found != null) return found
+            dfsCollectByKeywords(root, keywords, matches)
         }
-        return null
+        if (matches.isEmpty()) return null
+
+        // Rank matches:
+        // 1. Checkable & clickable (e.g. ColorOS 16 android.widget.Switch with desc="Personal hotspot")
+        // 2. Clickable
+        // 3. Plain label TextView -> resolve its sibling Switch inside the tile container
+        val best = matches.maxByOrNull { node ->
+            var score = 0
+            if (node.isCheckable) score += 100
+            if (node.isClickable) score += 50
+            val cls = node.className?.toString().orEmpty()
+            if (cls.contains("Switch", ignoreCase = true) || cls.contains("CompoundButton", ignoreCase = true)) {
+                score += 40
+            }
+            score
+        } ?: return null
+
+        if (!best.isCheckable && !best.isClickable) {
+            findAssociatedSwitch(best)?.let { return it }
+        }
+        return best
     }
 
-    private fun dfsFindByKeywords(
+    private fun dfsCollectByKeywords(
         node: AccessibilityNodeInfo?,
-        keywords: List<String>
-    ): AccessibilityNodeInfo? {
-        if (node == null) return null
+        keywords: List<String>,
+        out: MutableList<AccessibilityNodeInfo>
+    ) {
+        if (node == null) return
 
         val text = node.text?.toString()?.trim().orEmpty()
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
@@ -590,16 +629,14 @@ class HotspotAccessibilityService : AccessibilityService() {
         if (combined.isNotBlank() && keywords.any { kw -> combined.contains(kw.lowercase()) }) {
             val pkg = node.packageName?.toString().orEmpty()
             if (pkg != packageName) {
-                return node
+                out.add(node)
             }
         }
 
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val match = dfsFindByKeywords(child, keywords)
-            if (match != null) return match
+            dfsCollectByKeywords(child, keywords, out)
         }
-        return null
     }
 
     private fun findAssociatedSwitch(labelNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -648,31 +685,27 @@ class HotspotAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 2. stateDescription / contentDescription keywords (EN & RO)
+        // 2. text / stateDescription / contentDescription keywords (EN & RO)
         for (c in candidates) {
             val stateDesc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 c.stateDescription?.toString()?.lowercase().orEmpty()
             } else {
                 ""
             }
+            val textVal = c.text?.toString()?.trim()?.lowercase().orEmpty()
             val desc = c.contentDescription?.toString()?.lowercase().orEmpty()
-            val combined = "$stateDesc $desc"
+            val combined = "$textVal $stateDesc $desc"
 
-            if (combined.contains("dezactivat") || combined.contains("oprit") ||
+            if (textVal == "off" || textVal == "oprit" || textVal == "dezactivat" ||
+                combined.contains("dezactivat") || combined.contains("oprit") ||
                 combined.contains("inactiv") || Regex("\\boff\\b").containsMatchIn(combined)
             ) {
                 return false
             }
-            if (combined.contains("activat") || combined.contains("pornit") ||
-                combined.contains("active") || Regex("\\bon\\b").containsMatchIn(combined)
+            if (textVal == "on" || textVal == "pornit" || textVal == "activat" ||
+                combined.contains("activat") || combined.contains("pornit") ||
+                Regex("\\bon\\b").containsMatchIn(combined)
             ) {
-                return true
-            }
-        }
-
-        // 3. ColorOS Quick Settings tiles often use isSelected when ON
-        for (c in candidates) {
-            if (c.isClickable && c.isSelected) {
                 return true
             }
         }

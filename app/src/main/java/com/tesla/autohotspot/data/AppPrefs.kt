@@ -37,8 +37,15 @@ class AppPrefs(context: Context) {
 
     /** Exact button label entered by user or learned via tap (e.g. "Personal hotspot"). */
     var hotspotButtonName: String
-        get() = prefs.getString(KEY_BUTTON_NAME, DEFAULT_BUTTON_NAME) ?: DEFAULT_BUTTON_NAME
-        set(value) = prefs.edit().putString(KEY_BUTTON_NAME, value.trim().ifEmpty { DEFAULT_BUTTON_NAME }).apply()
+        get() {
+            val saved = prefs.getString(KEY_BUTTON_NAME, DEFAULT_BUTTON_NAME)?.trim().orEmpty()
+            return if (saved.isEmpty() || saved.lowercase() in INVALID_STATE_LABELS) DEFAULT_BUTTON_NAME else saved
+        }
+        set(value) {
+            val cleaned = value.trim()
+            val safe = if (cleaned.isEmpty() || cleaned.lowercase() in INVALID_STATE_LABELS) DEFAULT_BUTTON_NAME else cleaned
+            prefs.edit().putString(KEY_BUTTON_NAME, safe).apply()
+        }
 
     // Calibration profile saved by Calibration Wizard
     var isCalibrated: Boolean
@@ -153,6 +160,7 @@ class AppPrefs(context: Context) {
         private const val MAX_LOG_ENTRIES = 40
 
         const val DEFAULT_BUTTON_NAME = "Personal hotspot"
+        private val INVALID_STATE_LABELS = setOf("on", "off", "activat", "dezactivat", "pornit", "oprit")
         private val FALLBACK_KEYWORDS = listOf(
             "Personal hotspot",
             "Hotspot personal",
