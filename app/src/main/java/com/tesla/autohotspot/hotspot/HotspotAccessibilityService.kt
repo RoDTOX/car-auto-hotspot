@@ -1,9 +1,12 @@
 package com.tesla.autohotspot.hotspot
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Path
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -16,17 +19,25 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * AccessibilityService that toggles Mobile Hotspot on stock Android / ColorOS 16.
  *
- * Strategy:
- * 1. Quick Settings tile (fastest): pulls down Quick Settings, finds the Hotspot tile by
- *    configurable keywords across all active windows (ColorOS Control Center compatible),
- *    verifies its current ON/OFF state, clicks only if needed, then dismisses the shade.
- * 2. Settings screen fallback: if tile is not on the first QS page, launches Tether Settings,
- *    locates the Hotspot switch, toggles if needed, and navigates back.
+ * Features:
+ * - Calibration Wizard: pulls down Quick Settings, locates the Hotspot tile by user's label,
+ *   tests ACTION_CLICK (with automatic dispatchGesture coordinate fallback), learns exact
+ *   ON and OFF UI signatures, restores OFF state, and saves the calibrated profile.
+ * - Learn by Tap (zero extra permissions): pulls down Quick Settings and listens for a single
+ *   user tap on the Hotspot button to auto-capture its exact label and screen coordinates.
+ * - Normal operation: uses learned ON/OFF signatures + ACTION_CLICK or dispatchGesture,
+ *   with Tether Settings screen as secondary fallback.
  */
 class HotspotAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val isBusy = AtomicBoolean(false)
+
+    // Learn-by-Tap state
+    @Volatile
+    private var isLearningTap = false
+    private var learnTapCallback: ((Boolean, String, Int, Int) -> Unit)? = null
+    private var learnTapTimeoutRunnable: Runnable? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -35,7 +46,25 @@ class HotspotAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // On-demand polling is used during active toggle requests to keep idle CPU usage near zero.
+        if (!isLearningTap || event == null) return
+        if (event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return
+
+        val pkg = event.packageName?.toString().orEmpty()
+        if (pkg == packageName) return
+
+        val source = event.source ?: return
+        val rect = Rect()
+        source.getBoundsInScreen(rect)
+        if (rect.width() <= 0 || rect.height() <= 0) return
+
+        val label = extractBestLabel(source)
+        if (label.isBlank()) return
+
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        val viewId = source.viewIdResourceName
+
+        finishLearnTap(true, label, cx, cy, viewId)
     }
 
     override fun onInterrupt() {
@@ -48,6 +77,250 @@ class HotspotAccessibilityService : AccessibilityService() {
         }
         super.onDestroy()
     }
+
+    // -------------------------------------------------------------------------
+    // Learn by Tap (watches 1 user tap on Quick Settings tile)
+    // -------------------------------------------------------------------------
+
+    fun startLearnByTap(onResult: (Boolean, String, Int, Int) -> Unit) {
+        if (!isBusy.compareAndSet(false, true)) {
+            onResult(false, "Service busy", -1, -1)
+            return
+        }
+
+        val prefs = AppPrefs(this)
+        prefs.appendLog("[Learn] Opening Quick Settings - tap your Hotspot button once")
+        isLearningTap = true
+        learnTapCallback = onResult
+
+        val timeout = Runnable {
+            finishLearnTap(false, "Timed out waiting for tap (15s)", -1, -1, null)
+        }
+        learnTapTimeoutRunnable = timeout
+        handler.postDelayed(timeout, 15_000L)
+
+        performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+    }
+
+    private fun finishLearnTap(
+        success: Boolean,
+        labelOrError: String,
+        cx: Int,
+        cy: Int,
+        viewId: String?
+    ) {
+        if (!isLearningTap) return
+        isLearningTap = false
+        learnTapTimeoutRunnable?.let { handler.removeCallbacks(it) }
+        learnTapTimeoutRunnable = null
+
+        val callback = learnTapCallback
+        learnTapCallback = null
+        isBusy.set(false)
+
+        if (success) {
+            val prefs = AppPrefs(this)
+            prefs.hotspotButtonName = labelOrError
+            prefs.calibratedCenterX = cx
+            prefs.calibratedCenterY = cy
+            prefs.calibratedViewId = viewId
+            prefs.appendLog("[Learn] Captured '$labelOrError' at ($cx, $cy)")
+            handler.postDelayed({ dismissShade() }, 400L)
+        } else {
+            AppPrefs(this).appendLog("[Learn] $labelOrError")
+        }
+
+        handler.post {
+            callback?.invoke(success, labelOrError, cx, cy)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Calibration Wizard (AutoHotspot-style ON -> check -> OFF -> Done)
+    // -------------------------------------------------------------------------
+
+    fun runCalibration(
+        buttonName: String,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        if (!isBusy.compareAndSet(false, true)) {
+            onComplete(false, "Another Accessibility operation is in progress")
+            return
+        }
+
+        val prefs = AppPrefs(this)
+        val targetLabel = buttonName.trim().ifEmpty { prefs.hotspotButtonName }
+        prefs.hotspotButtonName = targetLabel
+        prefs.appendLog("[Calibrate] Starting calibration for '$targetLabel'...")
+
+        val finish: (Boolean, String) -> Unit = { ok, msg ->
+            dismissShade()
+            isBusy.set(false)
+            prefs.appendLog("[Calibrate] $msg")
+            handler.post { onComplete(ok, msg) }
+        }
+
+        if (!performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)) {
+            finish(false, "Could not open Quick Settings")
+            return
+        }
+
+        findTileForCalibration(targetLabel, attempt = 0, finish = finish)
+    }
+
+    private fun findTileForCalibration(
+        targetLabel: String,
+        attempt: Int,
+        finish: (Boolean, String) -> Unit
+    ) {
+        handler.postDelayed({
+            val node = findMatchingNodeAcrossWindows(listOf(targetLabel))
+            if (node == null) {
+                if (attempt < MAX_QS_ATTEMPTS) {
+                    findTileForCalibration(targetLabel, attempt + 1, finish)
+                } else {
+                    finish(false, "Button '$targetLabel' not found in Quick Settings. Put it on page 1 or use Learn by Tap.")
+                }
+                return@postDelayed
+            }
+
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+            val cx = rect.centerX()
+            val cy = rect.centerY()
+            val viewId = node.viewIdResourceName
+            val initialSig = buildNodeSignature(node)
+            val initialHotspotState = HotspotStateChecker.isHotspotEnabled(this)
+
+            AppPrefs(this).appendLog("[Calibrate] Found '$targetLabel' at ($cx,$cy), testing click...")
+
+            // Step 1: Try ACTION_CLICK first
+            val actionClicked = clickNodeOrParent(node)
+            if (actionClicked) {
+                verifyFirstToggle(
+                    targetLabel = targetLabel,
+                    cx = cx,
+                    cy = cy,
+                    viewId = viewId,
+                    initialSig = initialSig,
+                    initialHotspotState = initialHotspotState,
+                    usedGesture = false,
+                    finish = finish
+                )
+            } else {
+                // Node not clickable via Accessibility -> immediately test dispatchGesture
+                AppPrefs(this).appendLog("[Calibrate] ACTION_CLICK unavailable, testing tap gesture at ($cx,$cy)...")
+                tapAtCoordinates(cx, cy) {
+                    verifyFirstToggle(
+                        targetLabel = targetLabel,
+                        cx = cx,
+                        cy = cy,
+                        viewId = viewId,
+                        initialSig = initialSig,
+                        initialHotspotState = initialHotspotState,
+                        usedGesture = true,
+                        finish = finish
+                    )
+                }
+            }
+        }, QS_POLL_INTERVAL_MS)
+    }
+
+    private fun verifyFirstToggle(
+        targetLabel: String,
+        cx: Int,
+        cy: Int,
+        viewId: String?,
+        initialSig: String,
+        initialHotspotState: Boolean?,
+        usedGesture: Boolean,
+        finish: (Boolean, String) -> Unit
+    ) {
+        handler.postDelayed({
+            val updatedNode = findMatchingNodeAcrossWindows(listOf(targetLabel))
+            val afterSig = updatedNode?.let { buildNodeSignature(it) } ?: initialSig
+            val afterHotspotState = HotspotStateChecker.isHotspotEnabled(this)
+
+            val sigChanged = afterSig != initialSig
+            val netChanged = initialHotspotState != null && afterHotspotState != null && afterHotspotState != initialHotspotState
+
+            if (!sigChanged && !netChanged && !usedGesture && cx > 0 && cy > 0) {
+                // ACTION_CLICK was ignored by ColorOS -> retry with dispatchGesture!
+                AppPrefs(this).appendLog("[Calibrate] ACTION_CLICK had no effect, switching to gesture tap...")
+                tapAtCoordinates(cx, cy) {
+                    verifyFirstToggle(
+                        targetLabel = targetLabel,
+                        cx = cx,
+                        cy = cy,
+                        viewId = viewId,
+                        initialSig = initialSig,
+                        initialHotspotState = initialHotspotState,
+                        usedGesture = true,
+                        finish = finish
+                    )
+                }
+                return@postDelayed
+            }
+
+            if (!sigChanged && !netChanged) {
+                finish(false, "Tapped '$targetLabel' but Hotspot state did not change")
+                return@postDelayed
+            }
+
+            // Determine which signature is ON and which is OFF
+            val isNowOn = afterHotspotState
+                ?: updatedNode?.let { inferNodeEnabledState(it, useCalibrated = false) }
+                ?: true
+
+            val onSig = if (isNowOn) afterSig else initialSig
+            val offSig = if (isNowOn) initialSig else afterSig
+
+            AppPrefs(this).appendLog("[Calibrate] Step 1 OK (Hotspot=${if (isNowOn) "ON" else "OFF"}). Restoring OFF...")
+
+            // Step 2: Toggle back if currently ON so we finish cleanly with Hotspot OFF
+            if (isNowOn) {
+                val restoreAction: () -> Unit = {
+                    handler.postDelayed({
+                        val finalNode = findMatchingNodeAcrossWindows(listOf(targetLabel))
+                        val finalSig = finalNode?.let { buildNodeSignature(it) }
+                        AppPrefs(this).saveCalibration(
+                            buttonName = targetLabel,
+                            centerX = cx,
+                            centerY = cy,
+                            viewId = viewId,
+                            onSignature = onSig,
+                            offSignature = finalSig ?: offSig,
+                            useGesture = usedGesture
+                        )
+                        val modeStr = if (usedGesture) "Gesture tap" else "Accessibility click"
+                        finish(true, "Done! Calibrated '$targetLabel' ($modeStr)")
+                    }, 1600L)
+                }
+
+                if (usedGesture || updatedNode == null || !clickNodeOrParent(updatedNode)) {
+                    tapAtCoordinates(cx, cy) { restoreAction() }
+                } else {
+                    restoreAction()
+                }
+            } else {
+                AppPrefs(this).saveCalibration(
+                    buttonName = targetLabel,
+                    centerX = cx,
+                    centerY = cy,
+                    viewId = viewId,
+                    onSignature = onSig,
+                    offSignature = offSig,
+                    useGesture = usedGesture
+                )
+                val modeStr = if (usedGesture) "Gesture tap" else "Accessibility click"
+                finish(true, "Done! Calibrated '$targetLabel' ($modeStr)")
+            }
+        }, 1800L)
+    }
+
+    // -------------------------------------------------------------------------
+    // Normal Runtime Toggle (triggered by Tesla BT connect/disconnect or Manual Test)
+    // -------------------------------------------------------------------------
 
     fun executeHotspotRequest(
         desiredEnabled: Boolean,
@@ -68,7 +341,6 @@ class HotspotAccessibilityService : AccessibilityService() {
             onComplete(ok, msg)
         }
 
-        // Pull down Quick Settings first
         val openedQs = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
         if (!openedQs) {
             trySettingsFallback(desiredEnabled, finish)
@@ -84,14 +356,30 @@ class HotspotAccessibilityService : AccessibilityService() {
         finish: (Boolean, String) -> Unit
     ) {
         handler.postDelayed({
-            val keywords = AppPrefs(this).getTileKeywords()
+            val prefs = AppPrefs(this)
+            val keywords = prefs.getTileKeywords()
             val match = findMatchingNodeAcrossWindows(keywords)
 
             if (match != null) {
-                val currentUiState = inferNodeEnabledState(match)
+                val currentUiState = inferNodeEnabledState(match, useCalibrated = true)
                 if (currentUiState != null && currentUiState == desiredEnabled) {
                     dismissShade()
                     finish(true, "Hotspot already ${if (desiredEnabled) "ON" else "OFF"} (QS verified)")
+                    return@postDelayed
+                }
+
+                val rect = Rect()
+                match.getBoundsInScreen(rect)
+                val cx = if (rect.width() > 0) rect.centerX() else prefs.calibratedCenterX
+                val cy = if (rect.height() > 0) rect.centerY() else prefs.calibratedCenterY
+
+                if (prefs.calibratedUseGesture && cx > 0 && cy > 0) {
+                    tapAtCoordinates(cx, cy) {
+                        handler.postDelayed({
+                            dismissShade()
+                            finish(true, "Hotspot toggled ${if (desiredEnabled) "ON" else "OFF"} via calibrated gesture")
+                        }, 450L)
+                    }
                     return@postDelayed
                 }
 
@@ -101,6 +389,13 @@ class HotspotAccessibilityService : AccessibilityService() {
                         dismissShade()
                         finish(true, "Hotspot toggled ${if (desiredEnabled) "ON" else "OFF"} via Quick Settings")
                     }, 450L)
+                } else if (cx > 0 && cy > 0) {
+                    tapAtCoordinates(cx, cy) {
+                        handler.postDelayed({
+                            dismissShade()
+                            finish(true, "Hotspot toggled ${if (desiredEnabled) "ON" else "OFF"} via tap gesture")
+                        }, 450L)
+                    }
                 } else {
                     dismissShade()
                     trySettingsFallback(desiredEnabled, finish)
@@ -111,10 +406,20 @@ class HotspotAccessibilityService : AccessibilityService() {
             if (attempt < MAX_QS_ATTEMPTS) {
                 pollQuickSettings(desiredEnabled, attempt + 1, finish)
             } else {
-                dismissShade()
-                handler.postDelayed({
-                    trySettingsFallback(desiredEnabled, finish)
-                }, 300L)
+                // If calibrated coordinates exist, try direct gesture tap before Settings fallback
+                if (prefs.isCalibrated && prefs.calibratedCenterX > 0 && prefs.calibratedCenterY > 0) {
+                    tapAtCoordinates(prefs.calibratedCenterX, prefs.calibratedCenterY) {
+                        handler.postDelayed({
+                            dismissShade()
+                            finish(true, "Hotspot toggled ${if (desiredEnabled) "ON" else "OFF"} via saved coordinates")
+                        }, 450L)
+                    }
+                } else {
+                    dismissShade()
+                    handler.postDelayed({
+                        trySettingsFallback(desiredEnabled, finish)
+                    }, 300L)
+                }
             }
         }, QS_POLL_INTERVAL_MS)
     }
@@ -142,7 +447,7 @@ class HotspotAccessibilityService : AccessibilityService() {
             if (match != null) {
                 val switchNode = findAssociatedSwitch(match)
                 val targetNode = switchNode ?: match
-                val currentState = inferNodeEnabledState(targetNode)
+                val currentState = inferNodeEnabledState(targetNode, useCalibrated = false)
 
                 if (currentState != null && currentState == desiredEnabled) {
                     performGlobalAction(GLOBAL_ACTION_BACK)
@@ -172,6 +477,69 @@ class HotspotAccessibilityService : AccessibilityService() {
         }, SETTINGS_POLL_INTERVAL_MS)
     }
 
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private fun tapAtCoordinates(x: Int, y: Int, onDone: () -> Unit) {
+        val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 60L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        val dispatched = dispatchGesture(gesture, object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                onDone()
+            }
+
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                onDone()
+            }
+        }, null)
+        if (!dispatched) {
+            onDone()
+        }
+    }
+
+    private fun buildNodeSignature(node: AccessibilityNodeInfo): String {
+        val target = findClickableOrSelf(node)
+        val stateDesc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            target.stateDescription?.toString()?.trim().orEmpty()
+        } else {
+            ""
+        }
+        val desc = target.contentDescription?.toString()?.trim().orEmpty()
+        val text = target.text?.toString()?.trim().orEmpty()
+        return "chk=${target.isChecked}|sel=${target.isSelected}|st=$stateDesc|cd=$desc|tx=$text"
+    }
+
+    private fun findClickableOrSelf(node: AccessibilityNodeInfo): AccessibilityNodeInfo {
+        var cur: AccessibilityNodeInfo? = node
+        repeat(4) {
+            val candidate = cur ?: return node
+            if (candidate.isClickable) return candidate
+            cur = candidate.parent
+        }
+        return node
+    }
+
+    private fun extractBestLabel(node: AccessibilityNodeInfo): String {
+        val directText = node.text?.toString()?.trim().orEmpty()
+        if (directText.isNotEmpty()) return directText
+
+        // Search child TextViews inside clicked tile container
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val t = child.text?.toString()?.trim().orEmpty()
+            if (t.isNotEmpty()) return t
+        }
+
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        if (desc.isNotEmpty()) {
+            // ColorOS contentDescription is often "Personal hotspot, Off" -> take text before comma
+            return desc.substringBefore(",").trim()
+        }
+        return ""
+    }
+
     private fun launchTetherSettings(): Boolean {
         val intents = listOf(
             Intent("android.settings.TETHER_SETTINGS").apply {
@@ -187,7 +555,6 @@ class HotspotAccessibilityService : AccessibilityService() {
                 startActivity(intent)
                 return true
             } catch (_: Throwable) {
-                // Try next intent
             }
         }
         return false
@@ -221,7 +588,6 @@ class HotspotAccessibilityService : AccessibilityService() {
         val combined = "$text $desc".lowercase()
 
         if (combined.isNotBlank() && keywords.any { kw -> combined.contains(kw.lowercase()) }) {
-            // Avoid matching our own app's UI text if MainActivity is open during a manual test
             val pkg = node.packageName?.toString().orEmpty()
             if (pkg != packageName) {
                 return node
@@ -237,7 +603,6 @@ class HotspotAccessibilityService : AccessibilityService() {
     }
 
     private fun findAssociatedSwitch(labelNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // Walk up up to 3 parents and look for a checkable / Switch widget in that row
         var container: AccessibilityNodeInfo? = labelNode.parent
         repeat(3) {
             val current = container ?: return null
@@ -262,8 +627,20 @@ class HotspotAccessibilityService : AccessibilityService() {
         return null
     }
 
-    private fun inferNodeEnabledState(node: AccessibilityNodeInfo): Boolean? {
-        // 1. Direct checkable / selected properties on node or clickable parent
+    private fun inferNodeEnabledState(node: AccessibilityNodeInfo, useCalibrated: Boolean): Boolean? {
+        // 0. Check learned calibration signatures first (most accurate for OEM ROMs like ColorOS)
+        if (useCalibrated) {
+            val prefs = AppPrefs(this)
+            val onSig = prefs.calibratedOnSignature
+            val offSig = prefs.calibratedOffSignature
+            if (!onSig.isNullOrBlank() && !offSig.isNullOrBlank() && onSig != offSig) {
+                val currentSig = buildNodeSignature(node)
+                if (currentSig == onSig) return true
+                if (currentSig == offSig) return false
+            }
+        }
+
+        // 1. Direct checkable property on node or clickable parent
         val candidates = listOfNotNull(node, node.parent, node.parent?.parent)
         for (c in candidates) {
             if (c.isCheckable) {
@@ -271,7 +648,7 @@ class HotspotAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 2. stateDescription / contentDescription keywords (EN & RO, ColorOS / AOSP)
+        // 2. stateDescription / contentDescription keywords (EN & RO)
         for (c in candidates) {
             val stateDesc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 c.stateDescription?.toString()?.lowercase().orEmpty()
@@ -362,6 +739,29 @@ class HotspotAccessibilityService : AccessibilityService() {
                 return
             }
             service.executeHotspotRequest(desiredEnabled, onComplete)
+        }
+
+        fun requestCalibration(
+            buttonName: String,
+            onComplete: (Boolean, String) -> Unit
+        ) {
+            val service = instance
+            if (service == null) {
+                onComplete(false, "Enable Accessibility Service first")
+                return
+            }
+            service.runCalibration(buttonName, onComplete)
+        }
+
+        fun requestLearnByTap(
+            onResult: (Boolean, String, Int, Int) -> Unit
+        ) {
+            val service = instance
+            if (service == null) {
+                onResult(false, "Enable Accessibility Service first", -1, -1)
+                return
+            }
+            service.startLearnByTap(onResult)
         }
     }
 }

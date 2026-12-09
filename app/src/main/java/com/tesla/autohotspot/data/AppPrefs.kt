@@ -35,15 +35,74 @@ class AppPrefs(context: Context) {
         get() = prefs.getString(KEY_TARGET_NAME, null)
         set(value) = prefs.edit().putString(KEY_TARGET_NAME, value).apply()
 
-    var tileKeywordsRaw: String
-        get() = prefs.getString(KEY_TILE_KEYWORDS, DEFAULT_TILE_KEYWORDS) ?: DEFAULT_TILE_KEYWORDS
-        set(value) = prefs.edit().putString(KEY_TILE_KEYWORDS, value.ifBlank { DEFAULT_TILE_KEYWORDS }).apply()
+    /** Exact button label entered by user or learned via tap (e.g. "Personal hotspot"). */
+    var hotspotButtonName: String
+        get() = prefs.getString(KEY_BUTTON_NAME, DEFAULT_BUTTON_NAME) ?: DEFAULT_BUTTON_NAME
+        set(value) = prefs.edit().putString(KEY_BUTTON_NAME, value.trim().ifEmpty { DEFAULT_BUTTON_NAME }).apply()
 
-    fun getTileKeywords(): List<String> =
-        tileKeywordsRaw
-            .split(",")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+    // Calibration profile saved by Calibration Wizard
+    var isCalibrated: Boolean
+        get() = prefs.getBoolean(KEY_CALIBRATED, false)
+        set(value) = prefs.edit().putBoolean(KEY_CALIBRATED, value).apply()
+
+    var calibratedCenterX: Int
+        get() = prefs.getInt(KEY_CAL_X, -1)
+        set(value) = prefs.edit().putInt(KEY_CAL_X, value).apply()
+
+    var calibratedCenterY: Int
+        get() = prefs.getInt(KEY_CAL_Y, -1)
+        set(value) = prefs.edit().putInt(KEY_CAL_Y, value).apply()
+
+    var calibratedViewId: String?
+        get() = prefs.getString(KEY_CAL_VIEW_ID, null)
+        set(value) = prefs.edit().putString(KEY_CAL_VIEW_ID, value).apply()
+
+    var calibratedOnSignature: String?
+        get() = prefs.getString(KEY_CAL_ON_SIG, null)
+        set(value) = prefs.edit().putString(KEY_CAL_ON_SIG, value).apply()
+
+    var calibratedOffSignature: String?
+        get() = prefs.getString(KEY_CAL_OFF_SIG, null)
+        set(value) = prefs.edit().putString(KEY_CAL_OFF_SIG, value).apply()
+
+    var calibratedUseGesture: Boolean
+        get() = prefs.getBoolean(KEY_CAL_USE_GESTURE, false)
+        set(value) = prefs.edit().putBoolean(KEY_CAL_USE_GESTURE, value).apply()
+
+    fun saveCalibration(
+        buttonName: String,
+        centerX: Int,
+        centerY: Int,
+        viewId: String?,
+        onSignature: String?,
+        offSignature: String?,
+        useGesture: Boolean
+    ) {
+        prefs.edit()
+            .putString(KEY_BUTTON_NAME, buttonName.trim())
+            .putBoolean(KEY_CALIBRATED, true)
+            .putInt(KEY_CAL_X, centerX)
+            .putInt(KEY_CAL_Y, centerY)
+            .putString(KEY_CAL_VIEW_ID, viewId)
+            .putString(KEY_CAL_ON_SIG, onSignature)
+            .putString(KEY_CAL_OFF_SIG, offSignature)
+            .putBoolean(KEY_CAL_USE_GESTURE, useGesture)
+            .apply()
+    }
+
+    fun getTileKeywords(): List<String> {
+        val primary = hotspotButtonName.trim()
+        val list = mutableListOf<String>()
+        if (primary.isNotEmpty()) {
+            list.add(primary)
+        }
+        FALLBACK_KEYWORDS.forEach { kw ->
+            if (list.none { it.equals(kw, ignoreCase = true) }) {
+                list.add(kw)
+            }
+        }
+        return list
+    }
 
     @Synchronized
     fun appendLog(message: String) {
@@ -82,11 +141,25 @@ class AppPrefs(context: Context) {
         private const val KEY_PREFER_SHIZUKU = "prefer_shizuku"
         private const val KEY_TARGET_ADDR = "target_device_address"
         private const val KEY_TARGET_NAME = "target_device_name"
-        private const val KEY_TILE_KEYWORDS = "tile_keywords"
+        private const val KEY_BUTTON_NAME = "hotspot_button_name"
+        private const val KEY_CALIBRATED = "is_calibrated"
+        private const val KEY_CAL_X = "cal_center_x"
+        private const val KEY_CAL_Y = "cal_center_y"
+        private const val KEY_CAL_VIEW_ID = "cal_view_id"
+        private const val KEY_CAL_ON_SIG = "cal_on_signature"
+        private const val KEY_CAL_OFF_SIG = "cal_off_signature"
+        private const val KEY_CAL_USE_GESTURE = "cal_use_gesture"
         const val KEY_EVENT_LOG = "event_log"
         private const val MAX_LOG_ENTRIES = 40
 
-        const val DEFAULT_TILE_KEYWORDS =
-            "Personal hotspot,Hotspot personal,Mobile Hotspot,Wi-Fi hotspot,Hotspot,Hotspot portabil"
+        const val DEFAULT_BUTTON_NAME = "Personal hotspot"
+        private val FALLBACK_KEYWORDS = listOf(
+            "Personal hotspot",
+            "Hotspot personal",
+            "Mobile Hotspot",
+            "Wi-Fi hotspot",
+            "Hotspot portabil",
+            "Hotspot"
+        )
     }
 }

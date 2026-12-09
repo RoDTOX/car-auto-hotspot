@@ -91,9 +91,10 @@ class MainActivity : AppCompatActivity() {
         binding.switchMaster.isChecked = prefs.isEnabled
         binding.switchHybridShizuku.isChecked = prefs.preferShizuku
         binding.switchAutoOff.isChecked = prefs.autoOffOnDisconnect
-        binding.etTileKeywords.setText(prefs.tileKeywordsRaw)
+        binding.etButtonName.setText(prefs.hotspotButtonName)
         updateSelectedDeviceText()
         updateDelayText()
+        updateCalibrationStatus()
     }
 
     private fun setupListeners() {
@@ -150,11 +151,38 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
-        binding.btnSaveKeywords.setOnClickListener {
-            val raw = binding.etTileKeywords.text?.toString().orEmpty().trim()
-            prefs.tileKeywordsRaw = raw
-            binding.etTileKeywords.setText(prefs.tileKeywordsRaw)
-            toast("Keywords saved")
+        binding.btnRunCalibration.setOnClickListener {
+            if (!HotspotAccessibilityService.isServiceRunning()) {
+                toast("Enable Accessibility Service first")
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                return@setOnClickListener
+            }
+            val name = binding.etButtonName.text?.toString().orEmpty().trim()
+            prefs.hotspotButtonName = name
+            binding.etButtonName.setText(prefs.hotspotButtonName)
+            toast("Running calibration - do not touch screen...")
+            HotspotAccessibilityService.requestCalibration(prefs.hotspotButtonName) { ok, msg ->
+                updateCalibrationStatus()
+                toast(msg)
+            }
+        }
+
+        binding.btnLearnByTap.setOnClickListener {
+            if (!HotspotAccessibilityService.isServiceRunning()) {
+                toast("Enable Accessibility Service first")
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                return@setOnClickListener
+            }
+            toast("Tap your Hotspot button once in Quick Settings")
+            HotspotAccessibilityService.requestLearnByTap { ok, labelOrErr, cx, cy ->
+                if (ok) {
+                    binding.etButtonName.setText(labelOrErr)
+                    toast("Captured '$labelOrErr' at ($cx,$cy). Tap Run Calibration to verify!")
+                } else {
+                    toast(labelOrErr)
+                }
+                updateCalibrationStatus()
+            }
         }
 
         binding.btnGrantPermissions.setOnClickListener {
@@ -290,6 +318,20 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.getColor(this, if (ignoringBattery) R.color.status_ok else R.color.status_warn)
         )
         binding.btnIgnoreBattery.isEnabled = !ignoringBattery
+        updateCalibrationStatus()
+    }
+
+    private fun updateCalibrationStatus() {
+        if (prefs.isCalibrated) {
+            val mode = if (prefs.calibratedUseGesture) "Gesture tap" else "Accessibility click"
+            binding.tvCalibrationStatus.text =
+                "Calibration: Done ('${prefs.hotspotButtonName}' via $mode)"
+            binding.tvCalibrationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+        } else {
+            binding.tvCalibrationStatus.text =
+                "Calibration: Not calibrated yet (enter button name & tap Run Calibration)"
+            binding.tvCalibrationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+        }
     }
 
     private fun refreshLogView() {
