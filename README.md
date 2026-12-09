@@ -38,7 +38,9 @@
 ## 📱 Screenshots
 
 <p align="center">
-  <img src="docs/setup.png" alt="Car Auto Hotspot Quick Setup Screen" width="320" />
+  <img src="docs/dashboard.png" alt="Car Auto Hotspot Dashboard" width="280" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/setup.png" alt="Car Auto Hotspot Quick Setup" width="280" />
 </p>
 
 ---
