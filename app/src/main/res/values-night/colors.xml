@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_screen">#0D0F14</color>
+    <color name="bg_card">#161922</color>
+    <color name="bg_pill_subtle">#222736</color>
+    <color name="border_card">#272C3B</color>
+    <color name="text_primary">#F3F4F6</color>
+    <color name="text_secondary">#9CA3AF</color>
+    <color name="tesla_red">#E31937</color>
+    <color name="tesla_red_soft">#2AE31937</color>
+    <color name="status_ok">#4ADE80</color>
+    <color name="status_ok_bg">#2422C55E</color>
+    <color name="status_warn">#FBBF24</color>
+    <color name="status_warn_bg">#24F59E0B</color>
+    <color name="status_error">#F87171</color>
+</resources>

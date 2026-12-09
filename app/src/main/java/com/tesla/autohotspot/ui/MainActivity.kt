@@ -12,10 +12,15 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.View
 import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.tesla.autohotspot.R
 import com.tesla.autohotspot.bluetooth.BluetoothMonitorService
@@ -53,9 +58,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // Apply Android 15/16 system bar insets so content never overlaps the top status bar or nav bar
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootScroll) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.updatePadding(top = bars.top, bottom = bars.bottom)
+            insets
+        }
 
         prefs = AppPrefs(this)
         try {
@@ -92,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         binding.switchHybridShizuku.isChecked = prefs.preferShizuku
         binding.switchAutoOff.isChecked = prefs.autoOffOnDisconnect
         binding.etButtonName.setText(prefs.hotspotButtonName)
+        updateHeroBadge()
         updateSelectedDeviceText()
         updateDelayText()
         updateCalibrationStatus()
@@ -103,7 +117,7 @@ class MainActivity : AppCompatActivity() {
                 if (!hasRequiredRuntimePermissions()) {
                     binding.switchMaster.isChecked = false
                     requestRuntimePermissions()
-                    toast("Grant Bluetooth & Notification permissions first")
+                    toast("Allow Bluetooth & Notification permissions first")
                     return@setOnCheckedChangeListener
                 }
                 if (prefs.targetDeviceAddress == null) {
@@ -118,6 +132,7 @@ class MainActivity : AppCompatActivity() {
                 prefs.isEnabled = false
                 BluetoothMonitorService.stop(this)
             }
+            updateHeroBadge()
         }
 
         binding.btnSelectDevice.setOnClickListener {
@@ -142,7 +157,7 @@ class MainActivity : AppCompatActivity() {
             val currentIdx = options.indexOf(prefs.disconnectDelaySec).coerceAtLeast(0)
 
             MaterialAlertDialogBuilder(this)
-                .setTitle("Disconnect Delay (Debounce)")
+                .setTitle("Disconnect Delay")
                 .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
                     prefs.disconnectDelaySec = options[which]
                     updateDelayText()
@@ -160,8 +175,8 @@ class MainActivity : AppCompatActivity() {
             val name = binding.etButtonName.text?.toString().orEmpty().trim()
             prefs.hotspotButtonName = name
             binding.etButtonName.setText(prefs.hotspotButtonName)
-            toast("Running calibration - do not touch screen...")
-            HotspotAccessibilityService.requestCalibration(prefs.hotspotButtonName) { ok, msg ->
+            toast("Calibrating - please wait...")
+            HotspotAccessibilityService.requestCalibration(prefs.hotspotButtonName) { _, msg ->
                 updateCalibrationStatus()
                 toast(msg)
             }
@@ -173,11 +188,11 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 return@setOnClickListener
             }
-            toast("Tap your Hotspot button once in Quick Settings")
-            HotspotAccessibilityService.requestLearnByTap { ok, labelOrErr, cx, cy ->
+            toast("Tap your Hotspot tile once in Quick Settings")
+            HotspotAccessibilityService.requestLearnByTap { ok, labelOrErr, _, _ ->
                 if (ok) {
                     binding.etButtonName.setText(labelOrErr)
-                    toast("Captured '$labelOrErr' at ($cx,$cy). Tap Run Calibration to verify!")
+                    toast("Captured '$labelOrErr'. Now tap Calibrate.")
                 } else {
                     toast(labelOrErr)
                 }
@@ -213,14 +228,20 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnTestOn.setOnClickListener {
             HotspotOrchestrator.setHotspot(this, desiredEnabled = true, reason = "Manual Test ON") { ok, msg ->
-                toast(if (ok) "ON: $msg" else "Failed: $msg")
+                toast(if (ok) msg else "Failed: $msg")
             }
         }
 
         binding.btnTestOff.setOnClickListener {
             HotspotOrchestrator.setHotspot(this, desiredEnabled = false, reason = "Manual Test OFF") { ok, msg ->
-                toast(if (ok) "OFF: $msg" else "Failed: $msg")
+                toast(if (ok) msg else "Failed: $msg")
             }
+        }
+
+        binding.rowAdvancedHeader.setOnClickListener {
+            val isVisible = binding.advancedContainer.visibility == View.VISIBLE
+            binding.advancedContainer.visibility = if (isVisible) View.GONE else View.VISIBLE
+            binding.tvAdvancedToggle.text = if (isVisible) "Show" else "Hide"
         }
 
         binding.btnClearLog.setOnClickListener {
@@ -234,7 +255,7 @@ class MainActivity : AppCompatActivity() {
         val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter = btManager?.adapter
         if (adapter == null || !adapter.isEnabled) {
-            toast("Please enable Bluetooth first")
+            toast("Enable Bluetooth first")
             return
         }
 
@@ -253,13 +274,13 @@ class MainActivity : AppCompatActivity() {
         }.toTypedArray()
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("Select Tesla Bluetooth Device")
+            .setTitle("Select Your Tesla")
             .setItems(labels) { _, which ->
                 val selected = bonded[which]
                 prefs.targetDeviceAddress = selected.address
                 prefs.targetDeviceName = selected.name ?: selected.address
                 updateSelectedDeviceText()
-                prefs.appendLog("Target car set to ${prefs.targetDeviceName} (${selected.address})")
+                prefs.appendLog("Target car set to ${prefs.targetDeviceName}")
                 if (prefs.isEnabled) {
                     val refreshIntent = Intent(this, BluetoothMonitorService::class.java).apply {
                         action = BluetoothMonitorService.ACTION_REFRESH_NOTIFICATION
@@ -271,82 +292,79 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatuses() {
-        // 1. Runtime permissions
+        updateHeroBadge()
+
         val permsOk = hasRequiredRuntimePermissions()
-        binding.tvStatusPermissions.text =
-            if (permsOk) "BT & Notifications: OK" else "BT & Notifications: Missing"
+        binding.tvStatusPermissions.text = if (permsOk) "Ready" else "Required for Tesla detection"
         binding.tvStatusPermissions.setTextColor(
-            ContextCompat.getColor(this, if (permsOk) R.color.status_ok else R.color.status_error)
+            ContextCompat.getColor(this, if (permsOk) R.color.status_ok else R.color.status_warn)
         )
-        binding.btnGrantPermissions.isEnabled = !permsOk
+        binding.btnGrantPermissions.visibility = if (permsOk) View.GONE else View.VISIBLE
 
-        // 2. Accessibility Service
         val a11yOk = HotspotAccessibilityService.isServiceRunning()
-        binding.tvStatusAccessibility.text =
-            if (a11yOk) "Accessibility Service: Active" else "Accessibility Service: Disabled"
+        binding.tvStatusAccessibility.text = if (a11yOk) "Active" else "Tap Open -> Downloaded apps"
         binding.tvStatusAccessibility.setTextColor(
-            ContextCompat.getColor(this, if (a11yOk) R.color.status_ok else R.color.status_error)
+            ContextCompat.getColor(this, if (a11yOk) R.color.status_ok else R.color.status_warn)
         )
+        binding.btnOpenAccessibility.text = if (a11yOk) "Settings" else "Open"
 
-        // 3. Shizuku (optional)
-        val shizukuStatus = ShizukuHotspotController.getStatus()
-        when (shizukuStatus) {
-            ShizukuHotspotController.Status.READY -> {
-                binding.tvStatusShizuku.text = "Shizuku (Optional): Ready"
-                binding.tvStatusShizuku.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
-                binding.btnRequestShizuku.isEnabled = false
-            }
-            ShizukuHotspotController.Status.NO_PERMISSION -> {
-                binding.tvStatusShizuku.text = "Shizuku (Optional): Needs permission"
-                binding.tvStatusShizuku.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
-                binding.btnRequestShizuku.isEnabled = true
-            }
-            ShizukuHotspotController.Status.NOT_RUNNING -> {
-                binding.tvStatusShizuku.text = "Shizuku (Optional): Not running (using Accessibility)"
-                binding.tvStatusShizuku.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
-                binding.btnRequestShizuku.isEnabled = true
-            }
-        }
-
-        // 4. Battery optimization
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         val ignoringBattery = pm.isIgnoringBatteryOptimizations(packageName)
         binding.tvStatusBattery.text =
-            if (ignoringBattery) "Battery Optimization: Unrestricted (OK)"
-            else "Battery Optimization: Restricted (ColorOS may kill app)"
+            if (ignoringBattery) "Unrestricted (Recommended)" else "Tap Allow so OS keeps app running"
         binding.tvStatusBattery.setTextColor(
             ContextCompat.getColor(this, if (ignoringBattery) R.color.status_ok else R.color.status_warn)
         )
-        binding.btnIgnoreBattery.isEnabled = !ignoringBattery
+        binding.btnIgnoreBattery.visibility = if (ignoringBattery) View.GONE else View.VISIBLE
+
+        val shizukuStatus = ShizukuHotspotController.getStatus()
+        when (shizukuStatus) {
+            ShizukuHotspotController.Status.READY -> {
+                binding.tvStatusShizuku.text = "Shizuku: Ready (silent mode)"
+                binding.tvStatusShizuku.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+                binding.btnRequestShizuku.visibility = View.GONE
+            }
+            ShizukuHotspotController.Status.NO_PERMISSION -> {
+                binding.tvStatusShizuku.text = "Shizuku: Running (needs permission)"
+                binding.tvStatusShizuku.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+                binding.btnRequestShizuku.visibility = View.VISIBLE
+            }
+            ShizukuHotspotController.Status.NOT_RUNNING -> {
+                binding.tvStatusShizuku.text = "Shizuku: Not running (using Accessibility)"
+                binding.tvStatusShizuku.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+                binding.btnRequestShizuku.visibility = View.GONE
+            }
+        }
+
         updateCalibrationStatus()
+    }
+
+    private fun updateHeroBadge() {
+        val active = prefs.isEnabled
+        binding.tvHeroBadge.text = if (active) "ACTIVE" else "PAUSED"
+        binding.tvHeroBadge.setTextColor(
+            ContextCompat.getColor(this, if (active) R.color.status_ok else R.color.text_secondary)
+        )
     }
 
     private fun updateCalibrationStatus() {
         if (prefs.isCalibrated) {
-            val mode = if (prefs.calibratedUseGesture) "Gesture tap" else "Accessibility click"
-            binding.tvCalibrationStatus.text =
-                "Calibration: Done ('${prefs.hotspotButtonName}' via $mode)"
+            binding.tvCalibrationStatus.text = "Calibrated for '${prefs.hotspotButtonName}'"
             binding.tvCalibrationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
         } else {
-            binding.tvCalibrationStatus.text =
-                "Calibration: Not calibrated yet (enter button name & tap Run Calibration)"
+            binding.tvCalibrationStatus.text = "Not calibrated yet — tap Calibrate once"
             binding.tvCalibrationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
         }
     }
 
     private fun refreshLogView() {
         val logs = prefs.getLogs()
-        binding.tvEventLog.text = if (logs.isEmpty()) "No events yet." else logs.joinToString("\n")
+        binding.tvEventLog.text = if (logs.isEmpty()) "No activity yet." else logs.joinToString("\n")
     }
 
     private fun updateSelectedDeviceText() {
         val name = prefs.targetDeviceName
-        val addr = prefs.targetDeviceAddress
-        binding.tvSelectedDevice.text = if (name != null && addr != null) {
-            "Target car: $name ($addr)"
-        } else {
-            "Target car: Not selected"
-        }
+        binding.tvSelectedDevice.text = name ?: "No Tesla selected yet"
     }
 
     private fun updateDelayText() {
