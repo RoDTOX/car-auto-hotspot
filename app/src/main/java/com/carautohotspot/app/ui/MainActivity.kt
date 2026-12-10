@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
@@ -107,7 +109,7 @@ class MainActivity : AppCompatActivity() {
         binding.switchHybridShizuku.isChecked = prefs.preferShizuku
         binding.switchAutoOff.isChecked = prefs.autoOffOnDisconnect
         binding.etButtonName.setText(prefs.hotspotButtonName)
-        updateDelayText()
+        syncDelayChip()
     }
 
     private fun setupListeners() {
@@ -138,20 +140,19 @@ class MainActivity : AppCompatActivity() {
             updateHomeSummary()
         }
 
-        binding.btnChangeDelay.setOnClickListener {
-            val options = intArrayOf(0, 5, 15, 30, 60)
-            val labels = options.map { if (it == 0) "Instant (0s)" else "${it}s" }.toTypedArray()
-            val currentIdx = options.indexOf(prefs.disconnectDelaySec).coerceAtLeast(0)
-
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Disconnect Delay")
-                .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                    prefs.disconnectDelaySec = options[which]
-                    updateDelayText()
-                    updateHomeSummary()
-                    dialog.dismiss()
-                }
-                .show()
+        binding.chipGroupDelay.setOnCheckedStateChangeListener { _, checkedIds ->
+            val selectedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val sec = when (selectedId) {
+                R.id.chipDelay0 -> 0
+                R.id.chipDelay15 -> 15
+                R.id.chipDelay30 -> 30
+                R.id.chipDelay60 -> 60
+                else -> 15
+            }
+            if (prefs.disconnectDelaySec != sec) {
+                prefs.disconnectDelaySec = sec
+                updateHomeSummary()
+            }
         }
 
         binding.cardHealth.setOnClickListener {
@@ -531,10 +532,14 @@ class MainActivity : AppCompatActivity() {
         binding.tvEventLog.text = if (logs.isEmpty()) "No activity yet." else logs.joinToString("\n")
     }
 
-    private fun updateDelayText() {
-        val sec = prefs.disconnectDelaySec
-        binding.tvDisconnectDelay.text =
-            if (sec == 0) "Disconnect delay: Instant (0s)" else "Disconnect delay: ${sec}s"
+    private fun syncDelayChip() {
+        val chipId = when (prefs.disconnectDelaySec) {
+            0 -> R.id.chipDelay0
+            30 -> R.id.chipDelay30
+            60 -> R.id.chipDelay60
+            else -> R.id.chipDelay15
+        }
+        binding.chipGroupDelay.check(chipId)
     }
 
     private fun hasBluetoothConnectPermission(): Boolean {
@@ -587,25 +592,87 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showAccessibilityDisclosureAndOpenSettings() {
-        val message = """
-            Car Auto Hotspot uses the Android AccessibilityService API strictly to automate toggling your Mobile Hotspot when your phone connects to or disconnects from your car's Bluetooth:
+        val dialogView = layoutInflater.inflate(R.layout.dialog_accessibility_disclosure, null)
+        val miniQsShade = dialogView.findViewById<View>(R.id.miniQsShade)
+        val miniHotspotTile = dialogView.findViewById<View>(R.id.miniHotspotTile)
+        val stepRows = listOf<View>(
+            dialogView.findViewById(R.id.rowStep1),
+            dialogView.findViewById(R.id.rowStep2),
+            dialogView.findViewById(R.id.rowStep3),
+            dialogView.findViewById(R.id.rowStep4)
+        )
+        val stepChecks = listOf<View>(
+            dialogView.findViewById(R.id.checkStep1),
+            dialogView.findViewById(R.id.checkStep2),
+            dialogView.findViewById(R.id.checkStep3),
+            dialogView.findViewById(R.id.checkStep4)
+        )
 
-            1. Opening Quick Settings
-            2. Finding the Mobile Hotspot button by the label you configured
-            3. Tapping the Hotspot button to turn it ON or OFF
-            4. Closing Quick Settings
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogView)
+            .create()
 
-            Privacy guarantee: Car Auto Hotspot does not collect, store, or share any personal or screen data. Everything runs 100% locally on your device.
-        """.trimIndent()
+        dialogView.findViewById<View>(R.id.btnDisclosureDecline).setOnClickListener {
+            dialog.dismiss()
+        }
+        dialogView.findViewById<View>(R.id.btnDisclosureAgree).setOnClickListener {
+            dialog.dismiss()
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
 
-        MaterialAlertDialogBuilder(this)
-            .setTitle("AccessibilityService API Disclosure")
-            .setMessage(message)
-            .setNegativeButton("Decline", null)
-            .setPositiveButton("I Agree") { _, _ ->
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        val animHandler = Handler(Looper.getMainLooper())
+        var step = 0
+
+        val animRunnable = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing) return
+
+                // Highlight active step row and show checkmarks for completed steps
+                stepRows.forEachIndexed { idx, row ->
+                    row.setBackgroundResource(if (idx == step) R.drawable.bg_step_active else 0)
+                }
+                stepChecks.forEachIndexed { idx, check ->
+                    check.visibility = if (idx < step) View.VISIBLE else View.INVISIBLE
+                }
+
+                when (step) {
+                    0 -> {
+                        // Step 1: Slide Quick Settings shade down
+                        miniHotspotTile.setBackgroundResource(R.drawable.bg_qs_tile_off)
+                        miniHotspotTile.scaleX = 1f
+                        miniHotspotTile.scaleY = 1f
+                        miniQsShade.translationY = -120f
+                        miniQsShade.alpha = 0f
+                        miniQsShade.animate().translationY(0f).alpha(1f).setDuration(420).start()
+                    }
+                    1 -> {
+                        // Step 2: Highlight/pulse the Hotspot tile
+                        miniHotspotTile.animate().scaleX(1.18f).scaleY(1.18f).setDuration(300).start()
+                    }
+                    2 -> {
+                        // Step 3: Tap Hotspot ON (turns Electric Blue)
+                        miniHotspotTile.setBackgroundResource(R.drawable.bg_qs_tile_on)
+                        miniHotspotTile.animate().scaleX(1f).scaleY(1f).setDuration(250).start()
+                    }
+                    3 -> {
+                        // Step 4: Slide Quick Settings shade back up
+                        stepChecks[3].visibility = View.VISIBLE
+                        miniQsShade.animate().translationY(-120f).alpha(0f).setDuration(420).start()
+                    }
+                }
+
+                step = (step + 1) % 4
+                animHandler.postDelayed(this, 1250L)
             }
-            .show()
+        }
+
+        dialog.setOnShowListener {
+            animHandler.post(animRunnable)
+        }
+        dialog.setOnDismissListener {
+            animHandler.removeCallbacksAndMessages(null)
+        }
+        dialog.show()
     }
 
     private fun toast(msg: String) {
