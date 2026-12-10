@@ -214,7 +214,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnOpenAccessibility.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            showAccessibilityDisclosureAndOpenSettings()
         }
 
         binding.btnSelectDevice.setOnClickListener {
@@ -233,7 +233,7 @@ class MainActivity : AppCompatActivity() {
             if (!HotspotAccessibilityService.isServiceRunning()) {
                 binding.tvCalibrationStatus.text = "Enable Accessibility Service (Step 2) first"
                 binding.tvCalibrationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_error))
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                showAccessibilityDisclosureAndOpenSettings()
                 return@setOnClickListener
             }
             val name = binding.etButtonName.text?.toString().orEmpty().trim()
@@ -264,7 +264,7 @@ class MainActivity : AppCompatActivity() {
             if (!HotspotAccessibilityService.isServiceRunning()) {
                 binding.tvCalibrationStatus.text = "Enable Accessibility Service (Step 2) first"
                 binding.tvCalibrationStatus.setTextColor(ContextCompat.getColor(this, R.color.status_error))
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                showAccessibilityDisclosureAndOpenSettings()
                 return@setOnClickListener
             }
             binding.tvCalibrationStatus.text = "Tap your Hotspot tile once in Quick Settings..."
@@ -419,7 +419,7 @@ class MainActivity : AppCompatActivity() {
                     title = "Accessibility Service stopped",
                     message = "Android paused the Accessibility Service. Re-enable 'Car Auto Hotspot' under Downloaded apps.",
                     fixLabel = "Re-enable Accessibility"
-                ) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                ) { showAccessibilityDisclosureAndOpenSettings() }
             }
             prefs.targetDeviceAddress == null -> {
                 showHealthWarning(
@@ -584,6 +584,28 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Throwable) {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
+    }
+
+    private fun showAccessibilityDisclosureAndOpenSettings() {
+        val message = """
+            Car Auto Hotspot uses the Android AccessibilityService API strictly to automate toggling your Mobile Hotspot when your phone connects to or disconnects from your car's Bluetooth:
+
+            1. Opening Quick Settings
+            2. Finding the Mobile Hotspot button by the label you configured
+            3. Tapping the Hotspot button to turn it ON or OFF
+            4. Closing Quick Settings
+
+            Privacy guarantee: Car Auto Hotspot does not collect, store, or share any personal or screen data. Everything runs 100% locally on your device.
+        """.trimIndent()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("AccessibilityService API Disclosure")
+            .setMessage(message)
+            .setNegativeButton("Decline", null)
+            .setPositiveButton("I Agree") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .show()
     }
 
     private fun toast(msg: String) {
