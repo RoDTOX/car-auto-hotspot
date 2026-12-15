@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.carautohotspot.app.data.AppPrefs
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * AccessibilityService that toggles Mobile Hotspot on stock Android / ColorOS 16.
@@ -32,6 +33,10 @@ class HotspotAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val isBusy = AtomicBoolean(false)
+    private val requestGeneration = AtomicLong(0L)
+
+    @Volatile
+    private var pendingRequest: Pair<Boolean, (Boolean, String) -> Unit>? = null
 
     // Learn-by-Tap state
     @Volatile
@@ -343,36 +348,69 @@ class HotspotAccessibilityService : AccessibilityService() {
         desiredEnabled: Boolean,
         onComplete: (Boolean, String) -> Unit
     ) {
+        val myGen = requestGeneration.incrementAndGet()
+
         if (!isBusy.compareAndSet(false, true)) {
-            onComplete(false, "Accessibility toggle already in progress")
+            // Supersede any in-flight opposite toggle and queue this latest desired state (never drop it)
+            pendingRequest = Pair(desiredEnabled, onComplete)
+            AppPrefs(this).appendLog(
+                "[Accessibility] Queued latest request: ${if (desiredEnabled) "ON" else "OFF"} (superseding in-flight toggle)"
+            )
             return
         }
 
+        startToggleExecution(desiredEnabled, myGen, onComplete)
+    }
+
+    private fun startToggleExecution(
+        desiredEnabled: Boolean,
+        myGen: Long,
+        onComplete: (Boolean, String) -> Unit
+    ) {
         val wakeLock = acquireBriefWakeLock()
         val finish: (Boolean, String) -> Unit = { ok, msg ->
             try {
                 if (wakeLock?.isHeld == true) wakeLock.release()
             } catch (_: Throwable) {
             }
-            isBusy.set(false)
-            onComplete(ok, msg)
+
+            val next = pendingRequest
+            pendingRequest = null
+            if (next != null) {
+                // Drain latest queued request after brief settle so final Hotspot state matches latest BT state
+                val nextGen = requestGeneration.get()
+                handler.post { onComplete(ok, msg) }
+                handler.postDelayed({
+                    startToggleExecution(next.first, nextGen, next.second)
+                }, 600L)
+            } else {
+                isBusy.set(false)
+                handler.post { onComplete(ok, msg) }
+            }
         }
 
         val openedQs = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
         if (!openedQs) {
-            trySettingsFallback(desiredEnabled, finish)
+            trySettingsFallback(desiredEnabled, myGen, finish)
             return
         }
 
-        pollQuickSettings(desiredEnabled, attempt = 0, finish = finish)
+        pollQuickSettings(desiredEnabled, myGen, attempt = 0, finish = finish)
     }
 
     private fun pollQuickSettings(
         desiredEnabled: Boolean,
+        myGen: Long,
         attempt: Int,
         finish: (Boolean, String) -> Unit
     ) {
         handler.postDelayed({
+            if (requestGeneration.get() != myGen) {
+                dismissShade()
+                finish(true, "Cancelled stale ${if (desiredEnabled) "ON" else "OFF"} before click (superseded)")
+                return@postDelayed
+            }
+
             val prefs = AppPrefs(this)
             val keywords = prefs.getTileKeywords()
             val match = findMatchingNodeAcrossWindows(keywords)
@@ -415,13 +453,13 @@ class HotspotAccessibilityService : AccessibilityService() {
                     }
                 } else {
                     dismissShade()
-                    trySettingsFallback(desiredEnabled, finish)
+                    trySettingsFallback(desiredEnabled, myGen, finish)
                 }
                 return@postDelayed
             }
 
             if (attempt < MAX_QS_ATTEMPTS) {
-                pollQuickSettings(desiredEnabled, attempt + 1, finish)
+                pollQuickSettings(desiredEnabled, myGen, attempt + 1, finish)
             } else {
                 // If calibrated coordinates exist, try direct gesture tap before Settings fallback
                 if (prefs.isCalibrated && prefs.calibratedCenterX > 0 && prefs.calibratedCenterY > 0) {
@@ -434,7 +472,7 @@ class HotspotAccessibilityService : AccessibilityService() {
                 } else {
                     dismissShade()
                     handler.postDelayed({
-                        trySettingsFallback(desiredEnabled, finish)
+                        trySettingsFallback(desiredEnabled, myGen, finish)
                     }, 300L)
                 }
             }
@@ -443,22 +481,33 @@ class HotspotAccessibilityService : AccessibilityService() {
 
     private fun trySettingsFallback(
         desiredEnabled: Boolean,
+        myGen: Long,
         finish: (Boolean, String) -> Unit
     ) {
+        if (requestGeneration.get() != myGen) {
+            finish(true, "Cancelled stale ${if (desiredEnabled) "ON" else "OFF"} before Settings fallback")
+            return
+        }
         val launched = launchTetherSettings()
         if (!launched) {
             finish(false, "Hotspot tile not found and could not open Tether Settings")
             return
         }
-        pollSettingsScreen(desiredEnabled, attempt = 0, finish = finish)
+        pollSettingsScreen(desiredEnabled, myGen, attempt = 0, finish = finish)
     }
 
     private fun pollSettingsScreen(
         desiredEnabled: Boolean,
+        myGen: Long,
         attempt: Int,
         finish: (Boolean, String) -> Unit
     ) {
         handler.postDelayed({
+            if (requestGeneration.get() != myGen) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                finish(true, "Cancelled stale ${if (desiredEnabled) "ON" else "OFF"} in Settings")
+                return@postDelayed
+            }
             val keywords = AppPrefs(this).getTileKeywords()
             val match = findMatchingNodeAcrossWindows(keywords)
             if (match != null) {
@@ -486,7 +535,7 @@ class HotspotAccessibilityService : AccessibilityService() {
             }
 
             if (attempt < MAX_SETTINGS_ATTEMPTS) {
-                pollSettingsScreen(desiredEnabled, attempt + 1, finish)
+                pollSettingsScreen(desiredEnabled, myGen, attempt + 1, finish)
             } else {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 finish(false, "Hotspot control not found in Quick Settings or Tether Settings")
@@ -813,6 +862,8 @@ class HotspotAccessibilityService : AccessibilityService() {
         private const val MAX_SETTINGS_ATTEMPTS = 6
 
         fun isServiceRunning(): Boolean = instance != null
+
+        fun isToggleInProgress(): Boolean = instance?.isBusy?.get() == true
 
         fun requestHotspotState(
             desiredEnabled: Boolean,

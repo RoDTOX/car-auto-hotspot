@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License" /></a>
-  <img src="https://img.shields.io/badge/Version-v1.12.09.02-2563EB.svg?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-v1.12.16.01-2563EB.svg?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/Platform-Android%2010--16-3DDC84.svg?style=flat-square&logo=android&logoColor=white" alt="Android" />
   <img src="https://img.shields.io/badge/Operation-100%25%20Local%20%26%20Free-success.svg?style=flat-square" alt="Local" />
 </p>
@@ -78,7 +78,7 @@ Download the ready-to-install APK from [**Releases**](https://github.com/RoDTOX/
 
 ### Option 1 — Direct on Phone (No PC)
 
-1. Open [**Latest Release**](https://github.com/RoDTOX/car-auto-hotspot/releases/latest) on your phone and download `CarAutoHotspot-v1.12.09.02.apk`.
+1. Open [**Latest Release**](https://github.com/RoDTOX/car-auto-hotspot/releases/latest) on your phone and download `CarAutoHotspot-v1.12.16.01.apk`.
 2. Tap the downloaded APK and choose **Install** (allow *Install unknown apps* if prompted).
 3. **Android 13–16 only (one-time step for Accessibility):**
    Go to **Settings -> Apps -> Car Auto Hotspot -> 3 dots (top-right) -> Allow restricted settings**.
@@ -88,7 +88,7 @@ Download the ready-to-install APK from [**Releases**](https://github.com/RoDTOX/
 Connect your phone via USB with *USB Debugging* enabled and run:
 
 ```bash
-adb install -r CarAutoHotspot-v1.12.09.02.apk
+adb install -r CarAutoHotspot-v1.12.16.01.apk
 ```
 
 ---

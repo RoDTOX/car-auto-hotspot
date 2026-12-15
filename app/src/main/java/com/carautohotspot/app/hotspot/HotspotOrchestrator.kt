@@ -29,8 +29,11 @@ object HotspotOrchestrator {
         prefs.appendLog("Request Hotspot $actionLabel ($reason)")
 
         executor.execute {
+            // Do NOT skip as "already ON/OFF" if an opposite Accessibility toggle is currently in flight!
+            // That prevents the race where an in-flight OFF hasn't clicked yet while a newer ON arrives.
+            val inFlight = HotspotAccessibilityService.isToggleInProgress()
             val currentState = HotspotStateChecker.isHotspotEnabled(appContext)
-            if (currentState != null && currentState == desiredEnabled) {
+            if (!inFlight && currentState != null && currentState == desiredEnabled) {
                 val msg = "Hotspot already $actionLabel - skipping"
                 prefs.appendLog(msg)
                 notifyResult(onResult, true, msg)
