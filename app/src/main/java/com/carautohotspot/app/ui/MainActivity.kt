@@ -209,6 +209,25 @@ class MainActivity : AppCompatActivity() {
             refreshLogView()
         }
 
+        binding.btnResetConfig.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Reset Configuration?")
+                .setMessage("This clears your selected car, Hotspot calibration, and preferences so you can set up the app from scratch.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Reset") { _, _ ->
+                    BluetoothMonitorService.stop(this)
+                    prefs.resetAll()
+                    forceSetupMode = true
+                    binding.cardAdvanced.visibility = View.GONE
+                    binding.btnToggleAdvanced.text = "Advanced"
+                    bindInitialState()
+                    refreshAll()
+                    refreshLogView()
+                    toast("Configuration reset")
+                }
+                .show()
+        }
+
         // --- Setup View Listeners ---
         binding.btnGrantPermissions.setOnClickListener {
             requestRuntimePermissions()

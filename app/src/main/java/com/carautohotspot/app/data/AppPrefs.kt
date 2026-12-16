@@ -141,6 +141,11 @@ class AppPrefs(context: Context) {
         prefs.edit().remove(KEY_EVENT_LOG).apply()
     }
 
+    @Synchronized
+    fun resetAll() {
+        prefs.edit().clear().apply()
+    }
+
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
