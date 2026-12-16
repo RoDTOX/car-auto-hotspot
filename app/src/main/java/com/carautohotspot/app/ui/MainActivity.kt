@@ -14,6 +14,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -548,7 +551,44 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshLogView() {
         val logs = prefs.getLogs()
-        binding.tvEventLog.text = if (logs.isEmpty()) "No activity yet." else logs.joinToString("\n")
+        if (logs.isEmpty()) {
+            binding.tvEventLog.text = "No activity yet."
+            return
+        }
+
+        val colorError = ContextCompat.getColor(this, R.color.status_error)
+        val colorWarn = ContextCompat.getColor(this, R.color.status_warn)
+        val colorOk = ContextCompat.getColor(this, R.color.status_ok)
+        val colorNormal = ContextCompat.getColor(this, R.color.text_secondary)
+
+        val sb = SpannableStringBuilder()
+        logs.forEachIndexed { index, line ->
+            val start = sb.length
+            sb.append(line)
+            val end = sb.length
+
+            val lower = line.lowercase()
+            val color = when {
+                lower.contains("failed") || lower.contains("error") ||
+                    lower.contains("not found") || lower.contains("not enabled") ||
+                    lower.contains("could not") || lower.contains("did not") ||
+                    lower.contains("denied") -> colorError
+
+                lower.contains("cancelled") || lower.contains("superseded") ||
+                    lower.contains("queued") || lower.contains("unsupported") ||
+                    lower.contains("falling back") || lower.contains("skipping") ||
+                    lower.contains("waiting") || lower.contains("timed out") -> colorWarn
+
+                lower.contains("toggled on") || lower.contains("calibrated") ||
+                    lower.contains("granted") || lower.contains("monitoring started") -> colorOk
+
+                else -> colorNormal
+            }
+
+            sb.setSpan(ForegroundColorSpan(color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (index < logs.lastIndex) sb.append("\n")
+        }
+        binding.tvEventLog.text = sb
     }
 
     private fun syncDelayChip() {
