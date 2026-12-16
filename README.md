@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square" alt="License" /></a>
-  <img src="https://img.shields.io/badge/Version-v1.12.16.01-2563EB.svg?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-v1.12.16.03-2563EB.svg?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/Platform-Android%2010--16-3DDC84.svg?style=flat-square&logo=android&logoColor=white" alt="Android" />
   <img src="https://img.shields.io/badge/Operation-100%25%20Local%20%26%20Free-success.svg?style=flat-square" alt="Local" />
 </p>
@@ -38,9 +38,11 @@
 ## 📱 Screenshots
 
 <p align="center">
-  <img src="docs/dashboard.png" alt="Car Auto Hotspot Dashboard" width="280" />
-  &nbsp;&nbsp;&nbsp;
-  <img src="docs/setup.png" alt="Car Auto Hotspot Quick Setup" width="280" />
+  <img src="docs/dashboard.png" alt="Car Auto Hotspot Dashboard" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/setup.png" alt="Car Auto Hotspot Quick Setup" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/advanced.png" alt="Car Auto Hotspot Advanced & Activity Log" width="250" />
 </p>
 
 ---

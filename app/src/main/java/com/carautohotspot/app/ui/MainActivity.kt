@@ -387,6 +387,34 @@ class MainActivity : AppCompatActivity() {
         binding.tvHomeCarName.text = prefs.targetDeviceName ?: "My Car"
         updateHomeSummary()
 
+        val hotspotOn = com.carautohotspot.app.hotspot.HotspotStateChecker.isHotspotEnabled(this)
+        when (hotspotOn) {
+            true -> {
+                binding.tvLiveHotspotState.text = "● ON"
+                binding.tvLiveHotspotState.setBackgroundResource(R.drawable.bg_status_pill_on)
+                binding.tvLiveHotspotState.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+            }
+            false -> {
+                binding.tvLiveHotspotState.text = "● OFF"
+                binding.tvLiveHotspotState.setBackgroundResource(R.drawable.bg_status_pill)
+                binding.tvLiveHotspotState.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            }
+            null -> {
+                binding.tvLiveHotspotState.text = "● —"
+                binding.tvLiveHotspotState.setBackgroundResource(R.drawable.bg_status_pill)
+                binding.tvLiveHotspotState.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            }
+        }
+
+        val verName = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull() ?: ""
+        binding.tvFooterVersion.text = if (verName.isNotEmpty()) {
+            "Car Auto Hotspot • v$verName • 100% Local"
+        } else {
+            "Car Auto Hotspot • 100% Local"
+        }
+
         val shizukuStatus = ShizukuHotspotController.getStatus()
         when (shizukuStatus) {
             ShizukuHotspotController.Status.READY -> {
@@ -551,6 +579,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshLogView() {
         val logs = prefs.getLogs()
+        val relevant = logs.firstOrNull { line ->
+            !line.contains("Service connected", ignoreCase = true) &&
+                !line.contains("[Boot]", ignoreCase = true)
+        }
+        binding.tvLastActivity.text = relevant ?: "Waiting for car connection..."
         if (logs.isEmpty()) {
             binding.tvEventLog.text = "No activity yet."
             return
