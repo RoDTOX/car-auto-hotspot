@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import com.carautohotspot.app.R
 import com.carautohotspot.app.data.AppPrefs
 import com.carautohotspot.app.hotspot.HotspotOrchestrator
+import com.carautohotspot.app.hotspot.HotspotStateChecker
 import com.carautohotspot.app.ui.MainActivity
 
 /**
@@ -31,6 +32,7 @@ class BluetoothMonitorService : Service() {
 
     private lateinit var prefs: AppPrefs
     private val handler = Handler(Looper.getMainLooper())
+    private var pendingDisconnectBlipRunnable: Runnable? = null
     private var pendingDisconnectRunnable: Runnable? = null
     private var lastEventAction: String? = null
     private var lastEventTimeMs: Long = 0L
@@ -81,7 +83,10 @@ class BluetoothMonitorService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        pendingDisconnectBlipRunnable?.let { handler.removeCallbacks(it) }
+        pendingDisconnectBlipRunnable = null
         pendingDisconnectRunnable?.let { handler.removeCallbacks(it) }
+        pendingDisconnectRunnable = null
         try {
             unregisterReceiver(btReceiver)
         } catch (_: Throwable) {
@@ -120,31 +125,51 @@ class BluetoothMonitorService : Service() {
 
         when (action) {
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                cancelPendingDisconnect()
+                val cancelledBlip = cancelPendingDisconnectBlip()
+                val cancelledPendingOff = cancelPendingDisconnect()
+
+                if ((cancelledBlip || cancelledPendingOff) && HotspotStateChecker.isHotspotEnabled(this) == true) {
+                    updateNotification("Connected to $label - Hotspot ON")
+                    return
+                }
+
                 prefs.appendLog("[BT] Connected to $label")
                 updateNotification("Connected to $label - Hotspot ON")
                 HotspotOrchestrator.setHotspot(this, desiredEnabled = true, reason = "BT Connected: $label")
             }
 
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
-                prefs.appendLog("[BT] Disconnected from $label")
-                if (!prefs.autoOffOnDisconnect) {
-                    updateNotification("Monitoring: $label (auto-off disabled)")
-                    return
-                }
+                cancelPendingDisconnectBlip()
+                cancelPendingDisconnect(silent = true)
 
-                val delaySec = prefs.disconnectDelaySec.coerceAtLeast(0)
-                cancelPendingDisconnect()
-                if (delaySec == 0) {
-                    triggerHotspotOff(label)
-                } else {
-                    prefs.appendLog("[BT] Waiting ${delaySec}s before turning Hotspot OFF...")
-                    updateNotification("Disconnected - Hotspot OFF in ${delaySec}s")
-                    val runnable = Runnable { triggerHotspotOff(label) }
-                    pendingDisconnectRunnable = runnable
-                    handler.postDelayed(runnable, delaySec * 1000L)
+                val blipRunnable = Runnable {
+                    pendingDisconnectBlipRunnable = null
+                    handleConfirmedDisconnect(label)
                 }
+                pendingDisconnectBlipRunnable = blipRunnable
+                handler.postDelayed(blipRunnable, BLIP_GUARD_MS)
             }
+        }
+    }
+
+    private fun handleConfirmedDisconnect(label: String) {
+        prefs.appendLog("[BT] Disconnected from $label")
+        if (!prefs.autoOffOnDisconnect) {
+            updateNotification("Monitoring: $label (auto-off disabled)")
+            return
+        }
+
+        val delaySec = prefs.disconnectDelaySec.coerceAtLeast(0)
+        val remainingMs = (delaySec * 1000L - BLIP_GUARD_MS).coerceAtLeast(0L)
+        if (remainingMs == 0L) {
+            triggerHotspotOff(label)
+        } else {
+            val remainingSec = ((remainingMs + 999L) / 1000L).toInt()
+            prefs.appendLog("[BT] Waiting ${remainingSec}s before turning Hotspot OFF...")
+            updateNotification("Disconnected - Hotspot OFF in ${remainingSec}s")
+            val runnable = Runnable { triggerHotspotOff(label) }
+            pendingDisconnectRunnable = runnable
+            handler.postDelayed(runnable, remainingMs)
         }
     }
 
@@ -154,12 +179,21 @@ class BluetoothMonitorService : Service() {
         HotspotOrchestrator.setHotspot(this, desiredEnabled = false, reason = "BT Disconnected: $label")
     }
 
-    private fun cancelPendingDisconnect() {
-        pendingDisconnectRunnable?.let {
-            handler.removeCallbacks(it)
-            pendingDisconnectRunnable = null
+    private fun cancelPendingDisconnectBlip(): Boolean {
+        val r = pendingDisconnectBlipRunnable ?: return false
+        handler.removeCallbacks(r)
+        pendingDisconnectBlipRunnable = null
+        return true
+    }
+
+    private fun cancelPendingDisconnect(silent: Boolean = false): Boolean {
+        val r = pendingDisconnectRunnable ?: return false
+        handler.removeCallbacks(r)
+        pendingDisconnectRunnable = null
+        if (!silent) {
             prefs.appendLog("[BT] Cancelled pending Hotspot OFF (reconnected)")
         }
+        return true
     }
 
     @Suppress("DEPRECATION")
@@ -227,6 +261,7 @@ class BluetoothMonitorService : Service() {
 
         private const val CHANNEL_ID = "car_bt_monitor_channel"
         private const val NOTIFICATION_ID = 101
+        private const val BLIP_GUARD_MS = 2_500L
 
         const val ACTION_BT_EVENT_FORWARD = "com.carautohotspot.app.BT_EVENT_FORWARD"
         const val ACTION_REFRESH_NOTIFICATION = "com.carautohotspot.app.REFRESH_NOTIFICATION"
