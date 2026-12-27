@@ -439,8 +439,10 @@ class MainActivity : AppCompatActivity() {
         val verName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrNull() ?: ""
+        val commitTag = com.carautohotspot.app.BuildConfig.GIT_COMMIT
+        val dirtySuffix = if (commitTag.endsWith("-dirty")) " (dirty)" else ""
         binding.tvFooterVersion.text = if (verName.isNotEmpty()) {
-            "Car Auto Hotspot • v$verName • 100% Local"
+            "Car Auto Hotspot • v$verName$dirtySuffix • 100% Local"
         } else {
             "Car Auto Hotspot • 100% Local"
         }

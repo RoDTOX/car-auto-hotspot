@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.12.09.01)'
+        description: 'Release tag (e.g. v26.12.27.02)'
         required: true
-        default: 'v1.12.09.01'
+        default: 'v26.12.27.02'
 
 permissions:
   contents: write
@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -37,14 +39,35 @@ jobs:
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Build APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Configure Release Signing (if secrets present)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > car-auto-hotspot-release.jks
+            printf "storeFile=car-auto-hotspot-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+              "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Rename APK with Release Tag
+      - name: Build APK
         env:
           TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+          IS_SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "CarAutoHotspot-${TAG_NAME}.apk"
+          if [ "$IS_SIGNED" = "true" ]; then
+            ./gradlew assembleRelease -PappVersion="${TAG_NAME#v}" --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk "CarAutoHotspot-${TAG_NAME}.apk"
+          else
+            ./gradlew assembleDebug -PappVersion="${TAG_NAME#v}" --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "CarAutoHotspot-${TAG_NAME}.apk"
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
