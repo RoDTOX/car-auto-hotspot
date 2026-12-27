@@ -1,5 +1,6 @@
 package com.carautohotspot.app.bluetooth
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -34,12 +37,18 @@ class BluetoothMonitorService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var pendingDisconnectBlipRunnable: Runnable? = null
     private var pendingDisconnectRunnable: Runnable? = null
+    private var pendingRetryDesiredState: Boolean? = null
+    private var pendingRetryLabel: String? = null
     private var lastEventAction: String? = null
     private var lastEventTimeMs: Long = 0L
 
     private val btReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            handleBluetoothIntent(intent)
+            if (intent.action == Intent.ACTION_USER_PRESENT) {
+                handleUserUnlocked()
+            } else {
+                handleBluetoothIntent(intent)
+            }
         }
     }
 
@@ -53,10 +62,15 @@ class BluetoothMonitorService : Service() {
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
             addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(this, btReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
         isRunning = true
         prefs.appendLog("[BT Service] Monitoring started")
+
+        handler.postDelayed({
+            checkAlreadyConnectedTarget()
+        }, 700L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -127,6 +141,9 @@ class BluetoothMonitorService : Service() {
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
                 val cancelledBlip = cancelPendingDisconnectBlip()
                 val cancelledPendingOff = cancelPendingDisconnect()
+                if (pendingRetryDesiredState == false) {
+                    clearPendingRetry()
+                }
 
                 if ((cancelledBlip || cancelledPendingOff) && HotspotStateChecker.isHotspotEnabled(this) == true) {
                     updateNotification("Connected to $label - Hotspot ON")
@@ -135,7 +152,7 @@ class BluetoothMonitorService : Service() {
 
                 prefs.appendLog("[BT] Connected to $label")
                 updateNotification("Connected to $label - Hotspot ON")
-                HotspotOrchestrator.setHotspot(this, desiredEnabled = true, reason = "BT Connected: $label")
+                triggerHotspotWithRetry(desiredEnabled = true, label = label, reason = "BT Connected: $label")
             }
 
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
@@ -153,6 +170,9 @@ class BluetoothMonitorService : Service() {
     }
 
     private fun handleConfirmedDisconnect(label: String) {
+        if (pendingRetryDesiredState == true) {
+            clearPendingRetry()
+        }
         prefs.appendLog("[BT] Disconnected from $label")
         if (!prefs.autoOffOnDisconnect) {
             updateNotification("Monitoring: $label (auto-off disabled)")
@@ -176,7 +196,82 @@ class BluetoothMonitorService : Service() {
     private fun triggerHotspotOff(label: String) {
         pendingDisconnectRunnable = null
         updateNotification("Monitoring: $label")
-        HotspotOrchestrator.setHotspot(this, desiredEnabled = false, reason = "BT Disconnected: $label")
+        triggerHotspotWithRetry(desiredEnabled = false, label = label, reason = "BT Disconnected: $label")
+    }
+
+    private fun triggerHotspotWithRetry(desiredEnabled: Boolean, label: String, reason: String) {
+        HotspotOrchestrator.setHotspot(this, desiredEnabled = desiredEnabled, reason = reason) { ok, _ ->
+            if (!ok) {
+                pendingRetryDesiredState = desiredEnabled
+                pendingRetryLabel = label
+                val stateLabel = if (desiredEnabled) "ON" else "OFF"
+                updateNotification("Pending Hotspot $stateLabel (unlock phone to retry)")
+            } else if (pendingRetryDesiredState == desiredEnabled) {
+                clearPendingRetry()
+            }
+        }
+    }
+
+    private fun handleUserUnlocked() {
+        val desired = pendingRetryDesiredState ?: return
+        val label = pendingRetryLabel ?: prefs.targetDeviceName ?: "Car"
+        clearPendingRetry()
+
+        if (!prefs.isEnabled) return
+        val currentState = HotspotStateChecker.isHotspotEnabled(this)
+        if (currentState != null && currentState == desired) return
+
+        // If retrying ON, verify target car is still connected
+        if (desired && !isTargetCarCurrentlyConnected()) {
+            return
+        }
+
+        val stateLabel = if (desired) "ON" else "OFF"
+        prefs.appendLog("[BT Service] Phone unlocked - retrying Hotspot $stateLabel")
+        updateNotification(if (desired) "Connected to $label - Hotspot ON" else "Monitoring: $label")
+        triggerHotspotWithRetry(desiredEnabled = desired, label = label, reason = "Unlock retry: $label")
+    }
+
+    private fun checkAlreadyConnectedTarget() {
+        if (!prefs.isEnabled) return
+        val targetAddr = prefs.targetDeviceAddress ?: return
+        if (!isTargetCarCurrentlyConnected()) return
+
+        val currentState = HotspotStateChecker.isHotspotEnabled(this)
+        if (currentState == true) return
+
+        val label = prefs.targetDeviceName ?: targetAddr
+        prefs.appendLog("[BT Service] Car already connected ($label) - starting Hotspot")
+        updateNotification("Connected to $label - Hotspot ON")
+        triggerHotspotWithRetry(desiredEnabled = true, label = label, reason = "Already connected: $label")
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun isTargetCarCurrentlyConnected(): Boolean {
+        val targetAddr = prefs.targetDeviceAddress ?: return false
+        return try {
+            val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return false
+            val adapter = btManager.adapter ?: return false
+            if (!adapter.isEnabled) return false
+
+            val bonded = adapter.bondedDevices.orEmpty()
+            val targetDevice = bonded.firstOrNull { it.address.equals(targetAddr, ignoreCase = true) }
+            if (targetDevice != null) {
+                val isConnectedMethod = targetDevice.javaClass.getMethod("isConnected")
+                val connected = isConnectedMethod.invoke(targetDevice) as? Boolean
+                if (connected == true) return true
+            }
+
+            val gattConnected = btManager.getConnectedDevices(BluetoothProfile.GATT)
+            gattConnected.any { it.address.equals(targetAddr, ignoreCase = true) }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun clearPendingRetry() {
+        pendingRetryDesiredState = null
+        pendingRetryLabel = null
     }
 
     private fun cancelPendingDisconnectBlip(): Boolean {

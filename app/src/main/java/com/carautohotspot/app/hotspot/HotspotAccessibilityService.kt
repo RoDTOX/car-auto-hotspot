@@ -2,6 +2,7 @@ package com.carautohotspot.app.hotspot
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -389,13 +390,53 @@ class HotspotAccessibilityService : AccessibilityService() {
             }
         }
 
-        val openedQs = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-        if (!openedQs) {
-            trySettingsFallback(desiredEnabled, myGen, finish)
-            return
+        val startQsFlow = {
+            if (requestGeneration.get() != myGen) {
+                finish(true, "Cancelled stale ${if (desiredEnabled) "ON" else "OFF"} before opening Quick Settings")
+            } else {
+                val openedQs = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+                if (!openedQs) {
+                    if (isDeviceLocked()) {
+                        finish(false, "Toggle ${if (desiredEnabled) "ON" else "OFF"} blocked on lock screen (will retry on unlock)")
+                    } else {
+                        trySettingsFallback(desiredEnabled, myGen, finish)
+                    }
+                } else {
+                    pollQuickSettings(desiredEnabled, myGen, attempt = 0, finish = finish)
+                }
+            }
         }
 
-        pollQuickSettings(desiredEnabled, myGen, attempt = 0, finish = finish)
+        if (wakeLock != null) {
+            // Give display time to actually wake before opening Quick Settings
+            handler.postDelayed(startQsFlow, 450L)
+        } else {
+            startQsFlow()
+        }
+    }
+
+    private fun isDeviceLocked(): Boolean {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return false
+        return km.isKeyguardLocked
+    }
+
+    private fun verifyAndFinish(
+        desiredEnabled: Boolean,
+        methodLabel: String,
+        finish: (Boolean, String) -> Unit
+    ) {
+        handler.postDelayed({
+            dismissShade()
+            val actual = HotspotStateChecker.isHotspotEnabled(this)
+            val actionLabel = if (desiredEnabled) "ON" else "OFF"
+            if (actual == null || actual == desiredEnabled) {
+                finish(true, "Hotspot toggled $actionLabel via $methodLabel")
+            } else if (isDeviceLocked()) {
+                finish(false, "Toggle $actionLabel blocked on lock screen (will retry on unlock)")
+            } else {
+                finish(false, "Toggle $actionLabel via $methodLabel failed (Hotspot still ${if (actual) "ON" else "OFF"})")
+            }
+        }, 850L)
     }
 
     private fun pollQuickSettings(
@@ -430,26 +471,17 @@ class HotspotAccessibilityService : AccessibilityService() {
 
                 if (prefs.calibratedUseGesture && cx > 0 && cy > 0) {
                     tapAtCoordinates(cx, cy) {
-                        handler.postDelayed({
-                            dismissShade()
-                            finish(true, "Hotspot toggled ${if (desiredEnabled) "ON" else "OFF"} via calibrated gesture")
-                        }, 450L)
+                        verifyAndFinish(desiredEnabled, "calibrated gesture", finish)
                     }
                     return@postDelayed
                 }
 
                 val clicked = clickNodeOrParent(match)
                 if (clicked) {
-                    handler.postDelayed({
-                        dismissShade()
-                        finish(true, "Hotspot toggled ${if (desiredEnabled) "ON" else "OFF"} via Quick Settings")
-                    }, 450L)
+                    verifyAndFinish(desiredEnabled, "Quick Settings", finish)
                 } else if (cx > 0 && cy > 0) {
                     tapAtCoordinates(cx, cy) {
-                        handler.postDelayed({
-                            dismissShade()
-                            finish(true, "Hotspot toggled ${if (desiredEnabled) "ON" else "OFF"} via tap gesture")
-                        }, 450L)
+                        verifyAndFinish(desiredEnabled, "tap gesture", finish)
                     }
                 } else {
                     dismissShade()
@@ -461,14 +493,15 @@ class HotspotAccessibilityService : AccessibilityService() {
             if (attempt < MAX_QS_ATTEMPTS) {
                 pollQuickSettings(desiredEnabled, myGen, attempt + 1, finish)
             } else {
-                // If calibrated coordinates exist, try direct gesture tap before Settings fallback
-                if (prefs.isCalibrated && prefs.calibratedCenterX > 0 && prefs.calibratedCenterY > 0) {
+                // Only tap saved coordinates if Quick Settings shade is actually open (never blind-tap lock screen!)
+                if (prefs.isCalibrated && prefs.calibratedCenterX > 0 && prefs.calibratedCenterY > 0 && isSystemUiShadeOpen()) {
                     tapAtCoordinates(prefs.calibratedCenterX, prefs.calibratedCenterY) {
-                        handler.postDelayed({
-                            dismissShade()
-                            finish(true, "Hotspot toggled ${if (desiredEnabled) "ON" else "OFF"} via saved coordinates")
-                        }, 450L)
+                        verifyAndFinish(desiredEnabled, "saved coordinates", finish)
                     }
+                } else if (isDeviceLocked()) {
+                    dismissShade()
+                    val actionLabel = if (desiredEnabled) "ON" else "OFF"
+                    finish(false, "Quick Settings blocked on lock screen for $actionLabel (will retry on unlock)")
                 } else {
                     dismissShade()
                     handler.postDelayed({

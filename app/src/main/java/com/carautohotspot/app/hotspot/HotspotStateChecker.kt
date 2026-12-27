@@ -16,7 +16,7 @@ object HotspotStateChecker {
         "ap1",
         "swlan",
         "softap",
-        "ap_br_wlan",
+        "ap_br_",
         "wlan1",
         "wlan2"
     )

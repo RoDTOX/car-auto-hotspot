@@ -3,8 +3,10 @@ package com.carautohotspot.app.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -59,9 +61,39 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var lastBroadcastHotspotState: Boolean? = null
+
+    private val hotspotPollRunnable = object : Runnable {
+        override fun run() {
+            refreshHotspotPill()
+            uiHandler.postDelayed(this, 1_500L)
+        }
+    }
+
+    private val wifiApReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == "android.net.wifi.WIFI_AP_STATE_CHANGED") {
+                val state = intent.getIntExtra("wifi_state", -1)
+                val overrideState = when (state) {
+                    13 -> true   // WIFI_AP_STATE_ENABLED
+                    11 -> false  // WIFI_AP_STATE_DISABLED
+                    else -> null
+                }
+                if (overrideState != null) {
+                    lastBroadcastHotspotState = overrideState
+                }
+                refreshHotspotPill(overrideState)
+            }
+        }
+    }
+
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == AppPrefs.KEY_EVENT_LOG) {
-            runOnUiThread { refreshLogView() }
+            runOnUiThread {
+                refreshLogView()
+                refreshHotspotPill()
+            }
         }
     }
 
@@ -90,13 +122,29 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         prefs.registerListener(prefsListener)
+        val apFilter = IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED")
+        ContextCompat.registerReceiver(this, wifiApReceiver, apFilter, ContextCompat.RECEIVER_EXPORTED)
+        uiHandler.removeCallbacks(hotspotPollRunnable)
+        uiHandler.postDelayed(hotspotPollRunnable, 1_500L)
         refreshAll()
         refreshLogView()
     }
 
     override fun onPause() {
+        uiHandler.removeCallbacks(hotspotPollRunnable)
+        try {
+            unregisterReceiver(wifiApReceiver)
+        } catch (_: Throwable) {
+        }
         prefs.unregisterListener(prefsListener)
         super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            refreshHotspotPill()
+        }
     }
 
     override fun onDestroy() {
@@ -386,25 +434,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshHomeInfo() {
         binding.tvHomeCarName.text = prefs.targetDeviceName ?: "My Car"
         updateHomeSummary()
-
-        val hotspotOn = com.carautohotspot.app.hotspot.HotspotStateChecker.isHotspotEnabled(this)
-        when (hotspotOn) {
-            true -> {
-                binding.tvLiveHotspotState.text = "● ON"
-                binding.tvLiveHotspotState.setBackgroundResource(R.drawable.bg_status_pill_on)
-                binding.tvLiveHotspotState.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
-            }
-            false -> {
-                binding.tvLiveHotspotState.text = "● OFF"
-                binding.tvLiveHotspotState.setBackgroundResource(R.drawable.bg_status_pill)
-                binding.tvLiveHotspotState.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-            }
-            null -> {
-                binding.tvLiveHotspotState.text = "● —"
-                binding.tvLiveHotspotState.setBackgroundResource(R.drawable.bg_status_pill)
-                binding.tvLiveHotspotState.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-            }
-        }
+        refreshHotspotPill()
 
         val verName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
@@ -431,6 +461,29 @@ class MainActivity : AppCompatActivity() {
                 binding.tvStatusShizuku.text = "Shizuku: Not running (using Accessibility)"
                 binding.tvStatusShizuku.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
                 binding.btnRequestShizuku.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun refreshHotspotPill(overrideState: Boolean? = null) {
+        val hotspotOn = overrideState
+            ?: com.carautohotspot.app.hotspot.HotspotStateChecker.isHotspotEnabled(this)
+            ?: lastBroadcastHotspotState
+        when (hotspotOn) {
+            true -> {
+                binding.tvLiveHotspotState.text = "● ON"
+                binding.tvLiveHotspotState.setBackgroundResource(R.drawable.bg_status_pill_on)
+                binding.tvLiveHotspotState.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+            }
+            false -> {
+                binding.tvLiveHotspotState.text = "● OFF"
+                binding.tvLiveHotspotState.setBackgroundResource(R.drawable.bg_status_pill)
+                binding.tvLiveHotspotState.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            }
+            null -> {
+                binding.tvLiveHotspotState.text = "● —"
+                binding.tvLiveHotspotState.setBackgroundResource(R.drawable.bg_status_pill)
+                binding.tvLiveHotspotState.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
             }
         }
     }
@@ -610,6 +663,7 @@ class MainActivity : AppCompatActivity() {
                 lower.contains("cancelled") || lower.contains("superseded") ||
                     lower.contains("queued") || lower.contains("unsupported") ||
                     lower.contains("falling back") || lower.contains("skipping") ||
+                    lower.contains("blocked") || lower.contains("retry") ||
                     lower.contains("waiting") || lower.contains("timed out") -> colorWarn
 
                 lower.contains("toggled on") || lower.contains("calibrated") ||

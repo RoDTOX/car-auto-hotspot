@@ -20,8 +20,8 @@ android {
         applicationId = "com.carautohotspot.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.12.22.01"
+        versionCode = 9
+        versionName = "1.12.27.01"
     }
 
     signingConfigs {
